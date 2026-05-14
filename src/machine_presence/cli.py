@@ -7,7 +7,7 @@ from machine_presence import __version__
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="mp",
+        prog="machine-presence",
         description="Machine Presence SDK command line interface.",
     )
     parser.add_argument(
