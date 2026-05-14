@@ -22,6 +22,10 @@ reachable = true
 kind = "mock"
 url = "https://example.invalid/session/home_pc"
 
+[machines.home_pc.adapters.tailscale]
+kind = "tailscale_status"
+tailscale_name = "home-pc"
+
 [machines.home_pc.adapters.kvm]
 kind = "mock"
 

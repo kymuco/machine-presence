@@ -5,6 +5,7 @@ from machine_presence.adapters.base import (
     KVMController,
     PowerController,
     RemoteSessionProvider,
+    TailscaleStatusProvider,
 )
 from machine_presence.adapters.local import LocalHealthProbe, LocalRemoteSessionProvider
 from machine_presence.adapters.mock import (
@@ -14,6 +15,11 @@ from machine_presence.adapters.mock import (
     MockRemoteSessionProvider,
 )
 from machine_presence.adapters.registry import AdapterBundle, AdapterConfigError, AdapterRegistry
+from machine_presence.adapters.tailscale import (
+    TailscaleCommandResult,
+    TailscaleCommandRunner,
+    TailscaleStatusAdapter,
+)
 
 __all__ = [
     "AdapterBundle",
@@ -29,4 +35,8 @@ __all__ = [
     "MockRemoteSessionProvider",
     "PowerController",
     "RemoteSessionProvider",
+    "TailscaleCommandResult",
+    "TailscaleCommandRunner",
+    "TailscaleStatusAdapter",
+    "TailscaleStatusProvider",
 ]

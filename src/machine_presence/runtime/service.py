@@ -112,6 +112,21 @@ class MachinePresenceService:
             adapter_kind=bundle.health_kind,
         )
 
+    def tailscale_status(self, machine_id: str) -> MachineAction:
+        machine = self.get_machine(machine_id)
+        bundle = self._adapters.for_machine(machine_id)
+        if bundle.tailscale is None:
+            return self._record_action(
+                _unsupported(machine, ActionType.TAILSCALE_STATUS, "tailscale adapter"),
+                confirmed=False,
+                adapter_kind=None,
+            )
+        return self._record_action(
+            bundle.tailscale.status(machine),
+            confirmed=False,
+            adapter_kind=bundle.tailscale_kind,
+        )
+
     def power_on(self, machine_id: str) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.power_control:

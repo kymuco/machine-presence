@@ -52,6 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_machine_command(subparsers, "status", "Get machine power/status state.")
     _add_machine_command(subparsers, "probe", "Run machine health probe.")
+    _add_machine_command(subparsers, "tailscale-status", "Read local Tailscale status.")
     _add_machine_command(subparsers, "power-on", "Power on a machine through its adapter.")
     _add_machine_command(
         subparsers,
@@ -229,6 +230,8 @@ def _dispatch_action(service: MachinePresenceService, args: argparse.Namespace) 
         return service.get_status(machine_id)
     if args.command == "probe":
         return service.probe(machine_id)
+    if args.command == "tailscale-status":
+        return service.tailscale_status(machine_id)
     if args.command == "power-on":
         return service.power_on(machine_id)
     if args.command == "power-off":

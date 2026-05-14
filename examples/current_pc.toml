@@ -15,3 +15,7 @@ kind = "local"
 [machines.current_pc.adapters.remote]
 kind = "local_configured"
 url = "rustdesk://example-current-pc"
+
+[machines.current_pc.adapters.tailscale]
+kind = "tailscale_status"
+tailscale_name = "current-pc"

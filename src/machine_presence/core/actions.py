@@ -13,6 +13,7 @@ EnumT = TypeVar("EnumT", bound=Enum)
 class ActionType(str, Enum):
     STATUS = "status"
     PROBE = "probe"
+    TAILSCALE_STATUS = "tailscale_status"
     POWER_ON = "power_on"
     POWER_OFF = "power_off"
     REBOOT = "reboot"
@@ -50,6 +51,7 @@ DANGEROUS_ACTION_TYPES = frozenset(
 DEFAULT_RISK_BY_ACTION_TYPE = {
     ActionType.STATUS: RiskLevel.NONE,
     ActionType.PROBE: RiskLevel.LOW,
+    ActionType.TAILSCALE_STATUS: RiskLevel.LOW,
     ActionType.POWER_ON: RiskLevel.MEDIUM,
     ActionType.POWER_OFF: RiskLevel.HIGH,
     ActionType.REBOOT: RiskLevel.HIGH,

@@ -8,6 +8,7 @@ from machine_presence.adapters.base import (
     KVMController,
     PowerController,
     RemoteSessionProvider,
+    TailscaleStatusProvider,
 )
 from machine_presence.adapters.local import LocalHealthProbe, LocalRemoteSessionProvider
 from machine_presence.adapters.mock import (
@@ -16,6 +17,7 @@ from machine_presence.adapters.mock import (
     MockPowerController,
     MockRemoteSessionProvider,
 )
+from machine_presence.adapters.tailscale import TailscaleStatusAdapter
 
 
 class AdapterConfigError(ValueError):
@@ -28,10 +30,12 @@ class AdapterBundle:
     health: HealthProbe | None = None
     remote: RemoteSessionProvider | None = None
     kvm: KVMController | None = None
+    tailscale: TailscaleStatusProvider | None = None
     power_kind: str | None = None
     health_kind: str | None = None
     remote_kind: str | None = None
     kvm_kind: str | None = None
+    tailscale_kind: str | None = None
 
 
 class AdapterRegistry:
@@ -63,10 +67,12 @@ def _build_bundle(machine_id: str, config: dict[str, Any]) -> AdapterBundle:
         health=_build_health(machine_id, config.get("health")),
         remote=_build_remote(machine_id, config.get("remote")),
         kvm=_build_kvm(machine_id, config.get("kvm")),
+        tailscale=_build_tailscale(machine_id, config.get("tailscale")),
         power_kind=_adapter_kind(config.get("power")),
         health_kind=_adapter_kind(config.get("health")),
         remote_kind=_adapter_kind(config.get("remote")),
         kvm_kind=_adapter_kind(config.get("kvm")),
+        tailscale_kind=_adapter_kind(config.get("tailscale")),
     )
 
 
@@ -115,6 +121,18 @@ def _build_kvm(machine_id: str, config: Any) -> KVMController | None:
     if not isinstance(screen_text, str) or not screen_text.strip():
         raise AdapterConfigError(f"Machine '{machine_id}': kvm.screen_text must be a string")
     return MockKVMController(screen_text=screen_text)
+
+
+def _build_tailscale(machine_id: str, config: Any) -> TailscaleStatusProvider | None:
+    if config is None:
+        return None
+    _require_kind(machine_id, "tailscale", config, expected="tailscale_status")
+    tailscale_name = config.get("tailscale_name")
+    if not isinstance(tailscale_name, str) or not tailscale_name.strip():
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': tailscale.tailscale_name must be a non-empty string"
+        )
+    return TailscaleStatusAdapter(tailscale_name=tailscale_name)
 
 
 def _require_kind(machine_id: str, section: str, config: Any, *, expected: str) -> None:

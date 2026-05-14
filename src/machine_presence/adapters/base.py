@@ -23,6 +23,10 @@ class RemoteSessionProvider(Protocol):
     def open_session(self, machine: MachineEndpoint) -> MachineAction: ...
 
 
+class TailscaleStatusProvider(Protocol):
+    def status(self, machine: MachineEndpoint) -> MachineAction: ...
+
+
 class KVMController(Protocol):
     def capture_screen(self, machine: MachineEndpoint) -> MachineAction: ...
 

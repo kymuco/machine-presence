@@ -57,6 +57,21 @@ machine_presence --config examples/current_pc.toml probe current_pc
 machine_presence --config examples/current_pc.toml open current_pc
 ```
 
+## Tailscale Status Adapter
+
+The SDK includes a read-only Tailscale status adapter. It checks whether the
+local `tailscale` CLI is available and, when possible, reads
+`tailscale status --json` to find a configured machine by `tailscale_name`.
+
+The adapter never logs in, never runs `tailscale up`, and never changes
+Tailscale settings. If the CLI is missing, the action returns `unsupported`
+instead of raising a traceback.
+
+```powershell
+machine_presence --config examples/current_pc.toml tailscale-status current_pc
+machine_presence --config examples/machine_presence.toml tailscale-status home_pc
+```
+
 ## HTTP API
 
 The SDK can run a FastAPI server for local or phone-based control of mock
@@ -105,6 +120,7 @@ machine_presence --version
 python -m machine_presence --version
 machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
+machine_presence --config examples/machine_presence.toml tailscale-status home_pc
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml audit --limit 5
 machine_presence serve --config examples/machine_presence.toml
