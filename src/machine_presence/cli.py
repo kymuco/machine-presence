@@ -66,7 +66,14 @@ def build_parser() -> argparse.ArgumentParser:
         "Request machine reboot through its adapter.",
         confirmed=True,
     )
-    _add_machine_command(subparsers, "open", "Open a remote session.")
+    sessions_parser = subparsers.add_parser("sessions", help="List remote session profiles.")
+    sessions_parser.add_argument("machine_id")
+
+    open_parser = _add_machine_command(subparsers, "open", "Open a remote session.")
+    open_parser.add_argument(
+        "--profile",
+        help="Open a configured remote session profile.",
+    )
     _add_machine_command(subparsers, "screenshot", "Capture a screen through KVM adapter.")
 
     audit_parser = subparsers.add_parser("audit", help="Show recent audit events.")
@@ -117,6 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "audit":
         return _show_audit(args, config_path)
 
+    if args.command == "sessions":
+        return _list_sessions(args, config_path)
+
     if args.command == "serve":
         return _serve(args, config_path)
 
@@ -133,7 +143,7 @@ def _add_machine_command(
     help_text: str,
     *,
     confirmed: bool = False,
-) -> None:
+) -> argparse.ArgumentParser:
     command = subparsers.add_parser(name, help=help_text)
     command.add_argument("machine_id")
     if confirmed:
@@ -142,6 +152,7 @@ def _add_machine_command(
             action="store_true",
             help="Explicitly confirm a dangerous mock action.",
         )
+    return command
 
 
 def _list_machines(config_path: str) -> int:
@@ -175,6 +186,30 @@ def _execute_action(args: argparse.Namespace, config_path: str) -> int:
         return 2
 
     _print_action(action)
+    return 0
+
+
+def _list_sessions(args: argparse.Namespace, config_path: str) -> int:
+    try:
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            requested_by=args.requested_by,
+        )
+        profiles = service.list_remote_sessions(args.machine_id)
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
+        return 2
+
+    for profile in profiles:
+        target = (
+            profile.url
+            or profile.target
+            or profile.host
+            or profile.instruction
+            or "-"
+        )
+        print(f"{profile.id}\t{profile.label}\ttype={profile.type.value}\ttarget={target}")
     return 0
 
 
@@ -239,7 +274,7 @@ def _dispatch_action(service: MachinePresenceService, args: argparse.Namespace) 
     if args.command == "reboot":
         return service.reboot(machine_id, confirmed=args.confirmed)
     if args.command == "open":
-        return service.open_remote_session(machine_id)
+        return service.open_remote_session(machine_id, profile_id=getattr(args, "profile", None))
     if args.command == "screenshot":
         return service.capture_screen(machine_id)
     raise DomainValidationError(f"Unknown command: {args.command}")

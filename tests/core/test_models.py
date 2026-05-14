@@ -34,6 +34,7 @@ def test_machine_endpoint_creation_and_serialization() -> None:
             "audit_log": True,
         },
         "metadata": {"owner": "qa"},
+        "remote_profiles": [],
     }
 
 

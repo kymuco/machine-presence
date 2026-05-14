@@ -12,9 +12,11 @@ from machine_presence.config import (
 )
 from machine_presence.core import (
     ActionType,
+    DomainValidationError,
     MachineAction,
     MachineEndpoint,
     MachineRegistry,
+    RemoteSessionProfile,
     ResultStatus,
 )
 from machine_presence.runtime.policy import ConfirmationPolicy
@@ -112,6 +114,10 @@ class MachinePresenceService:
             adapter_kind=bundle.health_kind,
         )
 
+    def list_remote_sessions(self, machine_id: str) -> list[RemoteSessionProfile]:
+        machine = self.get_machine(machine_id)
+        return list(machine.remote_profiles)
+
     def tailscale_status(self, machine_id: str) -> MachineAction:
         machine = self.get_machine(machine_id)
         bundle = self._adapters.for_machine(machine_id)
@@ -164,13 +170,25 @@ class MachinePresenceService:
             confirmed=confirmed,
         )
 
-    def open_remote_session(self, machine_id: str) -> MachineAction:
+    def open_remote_session(
+        self,
+        machine_id: str,
+        *,
+        profile_id: str | None = None,
+    ) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.remote_session:
             return self._record_action(
                 _unsupported(machine, ActionType.OPEN_REMOTE_SESSION, "remote_session"),
                 confirmed=False,
                 adapter_kind=None,
+            )
+        if profile_id is not None:
+            profile = _get_remote_profile(machine, profile_id)
+            return self._record_action(
+                profile.open_action(machine.id),
+                confirmed=False,
+                adapter_kind=f"remote_profile:{profile.type.value}",
             )
         bundle = self._adapters.for_machine(machine_id)
         if bundle.remote is None:
@@ -357,6 +375,15 @@ def _status_from_probe(machine: MachineEndpoint, probe_action: MachineAction) ->
         probe_action.status,
         result=probe_action.result,
         summary=f"{machine.name} software status from health probe: {probe_action.summary}",
+    )
+
+
+def _get_remote_profile(machine: MachineEndpoint, profile_id: str) -> RemoteSessionProfile:
+    for profile in machine.remote_profiles:
+        if profile.id == profile_id:
+            return profile
+    raise DomainValidationError(
+        f"Unknown remote session profile '{profile_id}' for machine '{machine.id}'"
     )
 
 

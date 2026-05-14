@@ -19,3 +19,13 @@ url = "rustdesk://example-current-pc"
 [machines.current_pc.adapters.tailscale]
 kind = "tailscale_status"
 tailscale_name = "current-pc"
+
+[machines.current_pc.remote_profiles.rustdesk]
+type = "rustdesk"
+label = "RustDesk"
+target = "example-current-pc"
+
+[machines.current_pc.remote_profiles.browser]
+type = "url"
+label = "Local web UI"
+url = "http://127.0.0.1:8765"

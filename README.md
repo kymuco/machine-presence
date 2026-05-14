@@ -72,6 +72,20 @@ machine_presence --config examples/current_pc.toml tailscale-status current_pc
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
 ```
 
+## Remote Session Profiles
+
+Machines can define multiple remote session profiles under
+`[machines.<id>.remote_profiles.<profile_id>]`. Supported profile types are
+`url`, `rustdesk`, `rdp`, `vnc`, `ssh`, and `instruction`.
+
+Profiles return structured connection information and instructions. The SDK
+does not automatically start RustDesk, RDP, VNC, or SSH clients.
+
+```powershell
+machine_presence --config examples/machine_presence.toml sessions home_pc
+machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
+```
+
 ## HTTP API
 
 The SDK can run a FastAPI server for local or phone-based control of mock
@@ -121,6 +135,8 @@ python -m machine_presence --version
 machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
+machine_presence --config examples/machine_presence.toml sessions home_pc
+machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml audit --limit 5
 machine_presence serve --config examples/machine_presence.toml

@@ -14,6 +14,12 @@ def test_load_example_config() -> None:
     assert [machine.id for machine in machines] == ["home_pc", "mock_server"]
     assert registry.get("home_pc").name == "Home PC"
     assert registry.get("mock_server").capabilities.kvm_view is True
+    assert [profile.id for profile in registry.get("home_pc").remote_profiles] == [
+        "rustdesk",
+        "rdp_tailscale",
+        "browser",
+    ]
+    assert registry.get("home_pc").remote_profiles[1].type.value == "rdp"
 
 
 def test_unknown_capability_reports_clear_error(tmp_path: Path) -> None:
@@ -28,6 +34,24 @@ capabilities = ["teleport"]
     )
 
     with pytest.raises(ConfigError, match="Unknown capability 'teleport'"):
+        load_machine_registry(config_path)
+
+
+def test_invalid_remote_profile_reports_clear_error(tmp_path: Path) -> None:
+    config_path = tmp_path / "machine_presence.toml"
+    config_path.write_text(
+        """
+[machines.home_pc]
+name = "Home PC"
+
+[machines.home_pc.remote_profiles.bad]
+type = "rdp"
+label = "Broken RDP"
+""".strip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConfigError, match="requires 'host'"):
         load_machine_registry(config_path)
 
 

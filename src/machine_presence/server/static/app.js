@@ -60,7 +60,10 @@
     try {
       const machines = await apiRequest("/api/machines");
       renderMachines(machines);
-      await Promise.all(machines.map((machine) => refreshStatus(machine.id)));
+      await Promise.all([
+        ...machines.map((machine) => refreshStatus(machine.id)),
+        ...machines.map((machine) => loadSessions(machine.id)),
+      ]);
       await loadAudit();
     } catch (error) {
       showError(error.message);
@@ -89,6 +92,7 @@
       card.querySelector('[data-field="id"]').textContent = machine.id;
       renderChips(card.querySelector('[data-field="tags"]'), machine.tags, "chip");
       renderCapabilities(card.querySelector('[data-field="capabilities"]'), machine.capabilities);
+      card.querySelector('[data-field="sessions"]').textContent = "No session profiles";
 
       for (const button of card.querySelectorAll("[data-action]")) {
         button.addEventListener("click", () => runAction(machine.id, button.dataset.action));
@@ -120,6 +124,42 @@
     return action;
   }
 
+  async function loadSessions(machineId) {
+    const profiles = await apiRequest(`/api/machines/${machineId}/sessions`);
+    renderSessionProfiles(machineId, profiles);
+  }
+
+  function renderSessionProfiles(machineId, profiles) {
+    const card = elements.machines.querySelector(`[data-machine-id="${machineId}"]`);
+    if (!card) {
+      return;
+    }
+    const container = card.querySelector('[data-field="sessions"]');
+    container.replaceChildren();
+
+    if (!profiles.length) {
+      container.textContent = "No session profiles";
+      return;
+    }
+
+    const label = document.createElement("p");
+    label.className = "sessions-title";
+    label.textContent = "Remote sessions";
+    container.append(label);
+
+    const buttons = document.createElement("div");
+    buttons.className = "session-buttons";
+    for (const profile of profiles) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "session-button";
+      button.textContent = `${profile.label} (${profile.type})`;
+      button.addEventListener("click", () => openSessionProfile(machineId, profile.id));
+      buttons.append(button);
+    }
+    container.append(buttons);
+  }
+
   async function runAction(machineId, actionName) {
     const config = actionMap[actionName];
     if (!config) {
@@ -143,9 +183,27 @@
       if (action.result?.state) {
         updateState(machineId, action.result.state);
       }
-      if (action.action_type === "open_remote_session" && action.result?.url) {
+      if (
+        action.action_type === "open_remote_session" &&
+        action.result?.url &&
+        !action.result?.profile_id
+      ) {
         window.open(action.result.url, "_blank", "noopener,noreferrer");
       }
+      await loadAudit();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function openSessionProfile(machineId, profileId) {
+    try {
+      clearError();
+      const action = await apiRequest(
+        `/api/machines/${machineId}/sessions/${profileId}/open`,
+        { method: "POST" }
+      );
+      showAction(action);
       await loadAudit();
     } catch (error) {
       showError(error.message);

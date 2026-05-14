@@ -4,7 +4,12 @@ from typing import Any
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, status
 
-from machine_presence.core import DomainValidationError, MachineAction, MachineEndpoint
+from machine_presence.core import (
+    DomainValidationError,
+    MachineAction,
+    MachineEndpoint,
+    RemoteSessionProfile,
+)
 from machine_presence.runtime import MachinePresenceService
 from machine_presence.server.auth import AuthConfig, require_bearer_token
 
@@ -62,6 +67,26 @@ def register_routes(app: FastAPI) -> None:
     def remote_session(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).open_remote_session(machine_id))
 
+    @app.get("/api/machines/{machine_id}/sessions", dependencies=[Depends(_auth_dependency)])
+    def sessions(machine_id: str, request: Request) -> list[dict[str, Any]]:
+        return [
+            _profile_to_dict(profile)
+            for profile in _service(request).list_remote_sessions(machine_id)
+        ]
+
+    @app.post(
+        "/api/machines/{machine_id}/sessions/{profile_id}/open",
+        dependencies=[Depends(_auth_dependency)],
+    )
+    def open_session_profile(
+        machine_id: str,
+        profile_id: str,
+        request: Request,
+    ) -> dict[str, Any]:
+        return _action_to_dict(
+            _service(request).open_remote_session(machine_id, profile_id=profile_id)
+        )
+
     @app.post("/api/machines/{machine_id}/screenshot", dependencies=[Depends(_auth_dependency)])
     def screenshot(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).capture_screen(machine_id))
@@ -88,6 +113,10 @@ def _auth_config(request: Request) -> AuthConfig:
 
 def _machine_to_dict(machine: MachineEndpoint) -> dict[str, Any]:
     return machine.to_dict()
+
+
+def _profile_to_dict(profile: RemoteSessionProfile) -> dict[str, Any]:
+    return profile.to_dict()
 
 
 def _action_to_dict(action: MachineAction) -> dict[str, Any]:

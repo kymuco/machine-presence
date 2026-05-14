@@ -13,6 +13,7 @@ from machine_presence.core import (
     Capabilities,
     MachineEndpoint,
     MachineRegistry,
+    RemoteSessionProfile,
     ResultStatus,
 )
 from machine_presence.runtime import MachinePresenceService
@@ -108,6 +109,18 @@ def test_missing_capability_returns_unsupported_without_traceback() -> None:
     assert "does not support remote_session" in action.summary
 
 
+def test_remote_session_profiles_can_be_listed_and_opened() -> None:
+    service = _service()
+
+    profiles = service.list_remote_sessions("home_pc")
+    action = service.open_remote_session("home_pc", profile_id="rustdesk")
+
+    assert [profile.id for profile in profiles] == ["rustdesk", "rdp_tailscale", "browser"]
+    assert action.status is ResultStatus.SUCCESS
+    assert action.result["profile_id"] == "rustdesk"
+    assert action.result["deep_link"] == "rustdesk://123456789"
+
+
 def test_send_key_and_macro_require_confirmation_and_never_send_real_input() -> None:
     service = _service()
 
@@ -132,6 +145,27 @@ def _service() -> MachinePresenceService:
             health_probe=True,
             kvm_view=True,
             hid_input=True,
+        ),
+        remote_profiles=(
+            RemoteSessionProfile(
+                id="rustdesk",
+                type="rustdesk",
+                label="RustDesk",
+                target="123456789",
+            ),
+            RemoteSessionProfile(
+                id="rdp_tailscale",
+                type="rdp",
+                label="RDP via Tailscale",
+                host="home-pc.tailnet-name.ts.net",
+                port=3389,
+            ),
+            RemoteSessionProfile(
+                id="browser",
+                type="url",
+                label="Web dashboard",
+                url="http://home-pc:8765",
+            ),
         ),
     )
     return MachinePresenceService(

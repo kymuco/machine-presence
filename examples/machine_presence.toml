@@ -29,6 +29,22 @@ tailscale_name = "home-pc"
 [machines.home_pc.adapters.kvm]
 kind = "mock"
 
+[machines.home_pc.remote_profiles.rustdesk]
+type = "rustdesk"
+label = "RustDesk"
+target = "123456789"
+
+[machines.home_pc.remote_profiles.rdp_tailscale]
+type = "rdp"
+label = "RDP via Tailscale"
+host = "home-pc.tailnet-name.ts.net"
+port = 3389
+
+[machines.home_pc.remote_profiles.browser]
+type = "url"
+label = "Web dashboard"
+url = "http://home-pc:8765"
+
 [machines.mock_server]
 name = "Mock Server"
 tags = ["mock", "test"]
@@ -49,3 +65,8 @@ url = "https://example.invalid/session/mock_server"
 [machines.mock_server.adapters.kvm]
 kind = "mock"
 screen_text = "mock-server-screen"
+
+[machines.mock_server.remote_profiles.instruction]
+type = "instruction"
+label = "Mock access note"
+instruction = "Use the mock remote session adapter for this test machine."

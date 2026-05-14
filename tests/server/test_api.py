@@ -11,7 +11,12 @@ from machine_presence.adapters import (
     MockRemoteSessionProvider,
 )
 from machine_presence.audit import InMemoryAuditSink
-from machine_presence.core import Capabilities, MachineEndpoint, MachineRegistry
+from machine_presence.core import (
+    Capabilities,
+    MachineEndpoint,
+    MachineRegistry,
+    RemoteSessionProfile,
+)
 from machine_presence.runtime import MachinePresenceService
 from machine_presence.server import create_app
 
@@ -60,6 +65,24 @@ def test_machine_status_probe_remote_and_screenshot_endpoints() -> None:
     assert screenshot_response.json()["result"]["content"] == "mock-screen:home_pc"
 
 
+def test_remote_session_profile_endpoints_return_structured_info() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    sessions = client.get("/api/machines/home_pc/sessions", headers=_auth())
+    opened = client.post(
+        "/api/machines/home_pc/sessions/rdp_tailscale/open",
+        headers=_auth(),
+    )
+
+    assert sessions.status_code == 200
+    assert [profile["id"] for profile in sessions.json()] == ["rustdesk", "rdp_tailscale"]
+    assert opened.status_code == 200
+    assert opened.json()["status"] == "success"
+    assert opened.json()["result"]["session"]["type"] == "rdp"
+    assert opened.json()["result"]["session"]["host"] == "home-pc.tailnet-name.ts.net"
+    assert "RDP client" in opened.json()["result"]["instruction"]
+
+
 def test_power_actions_and_audit_endpoint() -> None:
     audit_sink = InMemoryAuditSink()
     client = TestClient(create_app(_service(audit_sink=audit_sink), token="dev-token"))
@@ -102,6 +125,21 @@ def _service(audit_sink: InMemoryAuditSink | None = None) -> MachinePresenceServ
             health_probe=True,
             kvm_view=True,
             hid_input=True,
+        ),
+        remote_profiles=(
+            RemoteSessionProfile(
+                id="rustdesk",
+                type="rustdesk",
+                label="RustDesk",
+                target="123456789",
+            ),
+            RemoteSessionProfile(
+                id="rdp_tailscale",
+                type="rdp",
+                label="RDP via Tailscale",
+                host="home-pc.tailnet-name.ts.net",
+                port=3389,
+            ),
         ),
     )
     return MachinePresenceService(

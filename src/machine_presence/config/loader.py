@@ -7,7 +7,7 @@ from typing import Any
 from machine_presence.adapters.registry import AdapterConfigError, AdapterRegistry
 from machine_presence.audit.sinks import DEFAULT_AUDIT_LOG_PATH
 from machine_presence.config.schema import MachineConfig
-from machine_presence.core import DomainValidationError
+from machine_presence.core import DomainValidationError, RemoteSessionProfile
 from machine_presence.core.registry import MachineRegistry
 
 
@@ -115,14 +115,39 @@ def _parse_machine_config(machine_id: str, data: dict[str, Any]) -> MachineConfi
     if not isinstance(metadata, dict):
         raise ConfigError(f"Machine '{machine_id}': 'metadata' must be a TOML table")
 
+    remote_profiles = _parse_remote_profiles(machine_id, data.get("remote_profiles", {}))
+
     return MachineConfig(
         id=machine_id,
         name=name,
         tags=tuple(tags),
         capabilities=tuple(capabilities),
         metadata=dict(metadata),
+        remote_profiles=remote_profiles,
     )
 
 
 def _is_string_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _parse_remote_profiles(
+    machine_id: str,
+    remote_profiles_data: Any,
+) -> tuple[RemoteSessionProfile, ...]:
+    if remote_profiles_data is None:
+        return ()
+    if not isinstance(remote_profiles_data, dict):
+        raise ConfigError(f"Machine '{machine_id}': 'remote_profiles' must be a TOML table")
+
+    profiles: list[RemoteSessionProfile] = []
+    for profile_id, profile_data in remote_profiles_data.items():
+        if not isinstance(profile_data, dict):
+            raise ConfigError(
+                f"Machine '{machine_id}': remote profile '{profile_id}' must be a TOML table"
+            )
+        try:
+            profiles.append(RemoteSessionProfile.from_dict({"id": profile_id, **profile_data}))
+        except DomainValidationError as exc:
+            raise ConfigError(f"Machine '{machine_id}': {exc}") from exc
+    return tuple(profiles)

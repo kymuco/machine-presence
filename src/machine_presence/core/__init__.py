@@ -5,6 +5,7 @@ from machine_presence.core.capabilities import Capabilities
 from machine_presence.core.errors import DomainValidationError
 from machine_presence.core.models import MachineEndpoint, MachineState
 from machine_presence.core.registry import MachineRegistry
+from machine_presence.core.sessions import RemoteSessionProfile, RemoteSessionType
 
 __all__ = [
     "ActionType",
@@ -14,6 +15,8 @@ __all__ = [
     "MachineEndpoint",
     "MachineRegistry",
     "MachineState",
+    "RemoteSessionProfile",
+    "RemoteSessionType",
     "ResultStatus",
     "RiskLevel",
 ]
