@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, status
+
+from machine_presence.core import DomainValidationError, MachineAction, MachineEndpoint
+from machine_presence.runtime import MachinePresenceService
+from machine_presence.server.auth import AuthConfig, require_bearer_token
+
+CONFIRMATION_BODY = Body(default=None)
+
+
+def register_routes(app: FastAPI) -> None:
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/machines", dependencies=[Depends(_auth_dependency)])
+    def list_machines(request: Request) -> list[dict[str, Any]]:
+        service = _service(request)
+        return [_machine_to_dict(machine) for machine in service.list_machines()]
+
+    @app.get("/api/machines/{machine_id}", dependencies=[Depends(_auth_dependency)])
+    def get_machine(machine_id: str, request: Request) -> dict[str, Any]:
+        try:
+            return _machine_to_dict(_service(request).get_machine(machine_id))
+        except DomainValidationError as exc:
+            raise _not_found(exc) from exc
+
+    @app.get("/api/machines/{machine_id}/status", dependencies=[Depends(_auth_dependency)])
+    def get_status(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).get_status(machine_id))
+
+    @app.post("/api/machines/{machine_id}/probe", dependencies=[Depends(_auth_dependency)])
+    def probe(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).probe(machine_id))
+
+    @app.post("/api/machines/{machine_id}/power-on", dependencies=[Depends(_auth_dependency)])
+    def power_on(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).power_on(machine_id))
+
+    @app.post("/api/machines/{machine_id}/power-off", dependencies=[Depends(_auth_dependency)])
+    def power_off(
+        machine_id: str,
+        request: Request,
+        body: dict[str, Any] | None = CONFIRMATION_BODY,
+    ) -> dict[str, Any]:
+        confirmed = _confirmed(body)
+        return _action_to_dict(_service(request).power_off(machine_id, confirmed=confirmed))
+
+    @app.post("/api/machines/{machine_id}/reboot", dependencies=[Depends(_auth_dependency)])
+    def reboot(
+        machine_id: str,
+        request: Request,
+        body: dict[str, Any] | None = CONFIRMATION_BODY,
+    ) -> dict[str, Any]:
+        confirmed = _confirmed(body)
+        return _action_to_dict(_service(request).reboot(machine_id, confirmed=confirmed))
+
+    @app.post("/api/machines/{machine_id}/remote-session", dependencies=[Depends(_auth_dependency)])
+    def remote_session(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).open_remote_session(machine_id))
+
+    @app.post("/api/machines/{machine_id}/screenshot", dependencies=[Depends(_auth_dependency)])
+    def screenshot(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).capture_screen(machine_id))
+
+    @app.get("/api/audit", dependencies=[Depends(_auth_dependency)])
+    def audit(request: Request, limit: int = 20) -> list[dict[str, Any]]:
+        return [event.to_dict() for event in _service(request).recent_audit_events(limit)]
+
+
+def _auth_dependency(
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> None:
+    require_bearer_token(_auth_config(request), authorization=authorization)
+
+
+def _service(request: Request) -> MachinePresenceService:
+    return request.app.state.machine_presence_service
+
+
+def _auth_config(request: Request) -> AuthConfig:
+    return request.app.state.auth_config
+
+
+def _machine_to_dict(machine: MachineEndpoint) -> dict[str, Any]:
+    return machine.to_dict()
+
+
+def _action_to_dict(action: MachineAction) -> dict[str, Any]:
+    return action.to_dict()
+
+
+def _confirmed(body: dict[str, Any] | None) -> bool:
+    if body is None:
+        return False
+    return body.get("confirmed") is True
+
+
+def _not_found(error: Exception) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))

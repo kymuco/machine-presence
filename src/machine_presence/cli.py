@@ -10,6 +10,8 @@ from machine_presence.audit import AuditWriteError
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
 from machine_presence.runtime import MachinePresenceService
+from machine_presence.server import create_app
+from machine_presence.server.auth import resolve_control_token, validate_serve_security
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,6 +75,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=20,
         help="Number of recent audit events to show.",
     )
+
+    serve_parser = subparsers.add_parser("serve", help="Run the Machine Presence HTTP API.")
+    serve_parser.add_argument(
+        "--config",
+        dest="command_config",
+        help="Path to machine_presence.toml.",
+    )
+    serve_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host to bind. Defaults to 127.0.0.1.",
+    )
+    serve_parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port to bind. Defaults to 8765.",
+    )
+    serve_parser.add_argument(
+        "--token",
+        help="Bearer token required for protected endpoints.",
+    )
     return parser
 
 
@@ -91,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "audit":
         return _show_audit(args, config_path)
+
+    if args.command == "serve":
+        return _serve(args, config_path)
 
     if args.command is not None:
         return _execute_action(args, config_path)
@@ -167,6 +194,32 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
             f"{event.timestamp.isoformat()}\t{event.machine_id}\t"
             f"{event.action_type.value}\t{event.result_status.value}\t{event.summary}"
         )
+    return 0
+
+
+def _serve(args: argparse.Namespace, config_path: str) -> int:
+    token = resolve_control_token(args.token)
+    try:
+        validate_serve_security(args.host, token)
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            requested_by=args.requested_by,
+        )
+    except (
+        AdapterConfigError,
+        AuditWriteError,
+        ConfigError,
+        DomainValidationError,
+        ValueError,
+    ) as exc:
+        _print_error(exc)
+        return 2
+
+    import uvicorn
+
+    app = create_app(service, token=token)
+    uvicorn.run(app, host=args.host, port=args.port)
     return 0
 
 

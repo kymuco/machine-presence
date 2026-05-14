@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from machine_presence.adapters import (
+    AdapterBundle,
+    AdapterRegistry,
+    MockHealthProbe,
+    MockKVMController,
+    MockPowerController,
+    MockRemoteSessionProvider,
+)
+from machine_presence.audit import InMemoryAuditSink
+from machine_presence.core import Capabilities, MachineEndpoint, MachineRegistry
+from machine_presence.runtime import MachinePresenceService
+from machine_presence.server import create_app
+
+
+def test_health_endpoint_is_public_even_when_token_is_configured() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_protected_endpoints_require_bearer_token_when_configured() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    unauthorized = client.get("/api/machines")
+    authorized = client.get("/api/machines", headers=_auth())
+
+    assert unauthorized.status_code == 401
+    assert authorized.status_code == 200
+    assert authorized.json()[0]["id"] == "home_pc"
+
+
+def test_endpoints_work_without_token_when_auth_is_not_configured() -> None:
+    client = TestClient(create_app(_service()))
+
+    response = client.get("/api/machines")
+
+    assert response.status_code == 200
+    assert response.json()[0]["id"] == "home_pc"
+
+
+def test_machine_status_probe_remote_and_screenshot_endpoints() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    status_response = client.get("/api/machines/home_pc/status", headers=_auth())
+    probe_response = client.post("/api/machines/home_pc/probe", headers=_auth())
+    remote_response = client.post("/api/machines/home_pc/remote-session", headers=_auth())
+    screenshot_response = client.post("/api/machines/home_pc/screenshot", headers=_auth())
+
+    assert status_response.json()["status"] == "success"
+    assert status_response.json()["result"] == {"state": "power_off"}
+    assert probe_response.json()["result"] == {"reachable": True, "state": "os_online"}
+    assert remote_response.json()["result"]["url"].endswith("/home_pc")
+    assert screenshot_response.json()["result"]["content"] == "mock-screen:home_pc"
+
+
+def test_power_actions_and_audit_endpoint() -> None:
+    audit_sink = InMemoryAuditSink()
+    client = TestClient(create_app(_service(audit_sink=audit_sink), token="dev-token"))
+
+    power_on = client.post("/api/machines/home_pc/power-on", headers=_auth())
+    reboot_pending = client.post("/api/machines/home_pc/reboot", headers=_auth())
+    reboot_confirmed = client.post(
+        "/api/machines/home_pc/reboot",
+        headers=_auth(),
+        json={"confirmed": True},
+    )
+    audit = client.get("/api/audit", headers=_auth())
+
+    assert power_on.json()["result"] == {"state": "booting"}
+    assert reboot_pending.json()["status"] == "pending_confirmation"
+    assert reboot_confirmed.json()["status"] == "success"
+    assert len(audit.json()) == 3
+    assert audit.json()[-1]["action_type"] == "reboot"
+
+
+def test_unknown_machine_returns_404() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    response = client.get("/api/machines/missing", headers=_auth())
+
+    assert response.status_code == 404
+
+
+def _auth() -> dict[str, str]:
+    return {"Authorization": "Bearer dev-token"}
+
+
+def _service(audit_sink: InMemoryAuditSink | None = None) -> MachinePresenceService:
+    machine = MachineEndpoint(
+        id="home_pc",
+        name="Home PC",
+        capabilities=Capabilities(
+            power_control=True,
+            remote_session=True,
+            health_probe=True,
+            kvm_view=True,
+            hid_input=True,
+        ),
+    )
+    return MachinePresenceService(
+        MachineRegistry([machine]),
+        AdapterRegistry(
+            {
+                "home_pc": AdapterBundle(
+                    power=MockPowerController(initial_state="power_off"),
+                    health=MockHealthProbe(reachable=True),
+                    remote=MockRemoteSessionProvider(
+                        url="https://example.invalid/session/home_pc"
+                    ),
+                    kvm=MockKVMController(),
+                    power_kind="mock",
+                    health_kind="mock",
+                    remote_kind="mock",
+                    kvm_kind="mock",
+                )
+            }
+        ),
+        audit_sink=audit_sink or InMemoryAuditSink(),
+    )

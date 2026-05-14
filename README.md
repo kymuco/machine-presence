@@ -30,6 +30,32 @@ real OS, network, keyboard, mouse, shutdown, reboot, or hardware actions.
 Dangerous mock actions such as `power_off`, `reboot`, `send_key`, and
 `send_macro` return `pending_confirmation` by default.
 
+## HTTP API
+
+The SDK can run a FastAPI server for local or phone-based control of mock
+machines. By default the server binds only to `127.0.0.1`:
+
+```powershell
+machine_presence serve --config examples/machine_presence.toml
+```
+
+To open it from a phone on the same local network or through Tailscale, bind to
+all interfaces and provide a control token:
+
+```powershell
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+```
+
+Then open `http://<pc-lan-or-tailscale-ip>:8765/api/health` from the phone.
+Protected endpoints require:
+
+```text
+Authorization: Bearer dev-token
+```
+
+The server refuses to bind to `0.0.0.0` without a token. You can also provide
+the token through `MACHINE_PRESENCE_CONTROL_TOKEN`.
+
 ## Python
 
 The project requires Python 3.11 or newer. This is a careful baseline for the
@@ -52,6 +78,7 @@ machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml audit --limit 5
+machine_presence serve --config examples/machine_presence.toml
 python -m machine_presence --config examples/machine_presence.toml status home_pc
 pytest
 ruff check .
