@@ -10,6 +10,15 @@ through the `machine_presence` CLI, or as a foundation for future integrations
 with Wake-on-LAN, Xiaomi board, JetKVM, Luckfox PicoKVM, PiKVM, RustDesk,
 Tailscale, and RDP.
 
+## Documentation
+
+Russian MVP documentation:
+
+- [MVP overview](docs/01-mvp-overview.ru.md)
+- [Phone control setup](docs/02-phone-control-setup.ru.md)
+- [Security model](docs/03-security-model.ru.md)
+- [Adapter roadmap](docs/04-adapter-roadmap.ru.md)
+
 ## MVP Status
 
 The first MVP is intentionally mock-first. It must work without real hardware
