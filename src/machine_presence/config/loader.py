@@ -4,6 +4,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from machine_presence.adapters.registry import AdapterConfigError, AdapterRegistry
 from machine_presence.config.schema import MachineConfig
 from machine_presence.core import DomainValidationError
 from machine_presence.core.registry import MachineRegistry
@@ -21,6 +22,17 @@ def load_machine_registry(config_path: str | Path) -> MachineRegistry:
     try:
         return MachineRegistry(config.to_endpoint() for config in machine_configs)
     except DomainValidationError as exc:
+        raise ConfigError(str(exc)) from exc
+
+
+def load_adapter_registry(config_path: str | Path) -> AdapterRegistry:
+    path = Path(config_path)
+    data = _load_toml(path)
+    adapter_configs = _parse_adapter_configs(data)
+
+    try:
+        return AdapterRegistry.from_config(adapter_configs)
+    except (AdapterConfigError, ValueError) as exc:
         raise ConfigError(str(exc)) from exc
 
 
@@ -51,6 +63,23 @@ def _parse_machine_configs(data: dict[str, Any]) -> list[MachineConfig]:
         machine_configs.append(_parse_machine_config(machine_id, machine_data))
 
     return machine_configs
+
+
+def _parse_adapter_configs(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    machines_data = data.get("machines", {})
+    if not isinstance(machines_data, dict):
+        raise ConfigError("'machines' must be a TOML table")
+
+    adapter_configs: dict[str, dict[str, Any]] = {}
+    for machine_id, machine_data in machines_data.items():
+        if not isinstance(machine_data, dict):
+            raise ConfigError(f"Machine '{machine_id}' must be a TOML table")
+        adapters = machine_data.get("adapters", {})
+        if not isinstance(adapters, dict):
+            raise ConfigError(f"Machine '{machine_id}': 'adapters' must be a TOML table")
+        adapter_configs[machine_id] = adapters
+
+    return adapter_configs
 
 
 def _parse_machine_config(machine_id: str, data: dict[str, Any]) -> MachineConfig:

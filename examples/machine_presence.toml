@@ -7,7 +7,38 @@ capabilities = ["power_control", "remote_session", "health_probe"]
 location = "home"
 owner = "local"
 
+[machines.home_pc.adapters.power]
+kind = "mock"
+initial_state = "power_off"
+
+[machines.home_pc.adapters.health]
+kind = "mock"
+reachable = true
+
+[machines.home_pc.adapters.remote]
+kind = "mock"
+url = "https://example.invalid/session/home_pc"
+
+[machines.home_pc.adapters.kvm]
+kind = "mock"
+
 [machines.mock_server]
 name = "Mock Server"
 tags = ["mock", "test"]
 capabilities = ["power_control", "remote_session", "health_probe", "kvm_view", "hid_input"]
+
+[machines.mock_server.adapters.power]
+kind = "mock"
+initial_state = "os_online"
+
+[machines.mock_server.adapters.health]
+kind = "mock"
+reachable = true
+
+[machines.mock_server.adapters.remote]
+kind = "mock"
+url = "https://example.invalid/session/mock_server"
+
+[machines.mock_server.adapters.kvm]
+kind = "mock"
+screen_text = "mock-server-screen"

@@ -22,6 +22,14 @@ network mechanism: Wake-on-LAN, external KVM, a managed power board, BMC/IPMI,
 a smart plug, or another out-of-band channel. The SDK will prepare interfaces
 for those adapters, but the first stage is limited to software/mock scenarios.
 
+## Mock Adapters
+
+The SDK includes deterministic mock adapters for power control, health probes,
+remote sessions, and KVM-style screen/input flows. Mock adapters never perform
+real OS, network, keyboard, mouse, shutdown, reboot, or hardware actions.
+Dangerous mock actions such as `power_off`, `reboot`, `send_key`, and
+`send_macro` return `pending_confirmation` by default.
+
 ## Python
 
 The project requires Python 3.11 or newer. This is a careful baseline for the

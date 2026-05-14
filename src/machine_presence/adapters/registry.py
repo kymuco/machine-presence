@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from machine_presence.adapters.base import (
+    HealthProbe,
+    KVMController,
+    PowerController,
+    RemoteSessionProvider,
+)
+from machine_presence.adapters.mock import (
+    MockHealthProbe,
+    MockKVMController,
+    MockPowerController,
+    MockRemoteSessionProvider,
+)
+
+
+class AdapterConfigError(ValueError):
+    """Raised when adapter configuration cannot be converted into adapters."""
+
+
+@dataclass(frozen=True, slots=True)
+class AdapterBundle:
+    power: PowerController | None = None
+    health: HealthProbe | None = None
+    remote: RemoteSessionProvider | None = None
+    kvm: KVMController | None = None
+
+
+class AdapterRegistry:
+    def __init__(self, adapters_by_machine_id: dict[str, AdapterBundle]) -> None:
+        self._adapters_by_machine_id = dict(adapters_by_machine_id)
+
+    @classmethod
+    def from_config(cls, machine_adapter_configs: dict[str, dict[str, Any]]) -> AdapterRegistry:
+        return cls(
+            {
+                machine_id: _build_bundle(machine_id, adapter_config)
+                for machine_id, adapter_config in machine_adapter_configs.items()
+            }
+        )
+
+    def for_machine(self, machine_id: str) -> AdapterBundle:
+        try:
+            return self._adapters_by_machine_id[machine_id]
+        except KeyError as exc:
+            raise AdapterConfigError(f"No adapters configured for machine '{machine_id}'") from exc
+
+
+def _build_bundle(machine_id: str, config: dict[str, Any]) -> AdapterBundle:
+    if not isinstance(config, dict):
+        raise AdapterConfigError(f"Machine '{machine_id}': adapters must be a TOML table")
+
+    return AdapterBundle(
+        power=_build_power(machine_id, config.get("power")),
+        health=_build_health(machine_id, config.get("health")),
+        remote=_build_remote(machine_id, config.get("remote")),
+        kvm=_build_kvm(machine_id, config.get("kvm")),
+    )
+
+
+def _build_power(machine_id: str, config: Any) -> PowerController | None:
+    if config is None:
+        return None
+    _require_kind(machine_id, "power", config, expected="mock")
+    return MockPowerController(initial_state=config.get("initial_state", "power_off"))
+
+
+def _build_health(machine_id: str, config: Any) -> HealthProbe | None:
+    if config is None:
+        return None
+    _require_kind(machine_id, "health", config, expected="mock")
+    reachable = config.get("reachable", True)
+    if not isinstance(reachable, bool):
+        raise AdapterConfigError(f"Machine '{machine_id}': health.reachable must be a boolean")
+    return MockHealthProbe(reachable=reachable)
+
+
+def _build_remote(machine_id: str, config: Any) -> RemoteSessionProvider | None:
+    if config is None:
+        return None
+    _require_kind(machine_id, "remote", config, expected="mock")
+    url = config.get("url")
+    if not isinstance(url, str) or not url.strip():
+        raise AdapterConfigError(f"Machine '{machine_id}': remote.url must be a non-empty string")
+    return MockRemoteSessionProvider(url=url)
+
+
+def _build_kvm(machine_id: str, config: Any) -> KVMController | None:
+    if config is None:
+        return None
+    _require_kind(machine_id, "kvm", config, expected="mock")
+    screen_text = config.get("screen_text", "mock-screen")
+    if not isinstance(screen_text, str) or not screen_text.strip():
+        raise AdapterConfigError(f"Machine '{machine_id}': kvm.screen_text must be a string")
+    return MockKVMController(screen_text=screen_text)
+
+
+def _require_kind(machine_id: str, section: str, config: Any, *, expected: str) -> None:
+    if not isinstance(config, dict):
+        raise AdapterConfigError(f"Machine '{machine_id}': {section} adapter must be a TOML table")
+
+    kind = config.get("kind")
+    if kind != expected:
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': unsupported {section} adapter kind '{kind}'"
+        )
