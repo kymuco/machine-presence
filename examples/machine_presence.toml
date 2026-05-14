@@ -1,7 +1,7 @@
 [machines.home_pc]
 name = "Home PC"
 tags = ["main", "windows", "gpu"]
-capabilities = ["power_control", "remote_session", "health_probe"]
+capabilities = ["power_control", "remote_session", "health_probe", "kvm_view", "hid_input"]
 
 [machines.home_pc.metadata]
 location = "home"

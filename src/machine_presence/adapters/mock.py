@@ -38,7 +38,17 @@ class MockPowerController:
             summary=f"{machine.name} mock power-on accepted; state is booting.",
         )
 
-    def power_off(self, machine: MachineEndpoint) -> MachineAction:
+    def power_off(self, machine: MachineEndpoint, *, confirmed: bool = False) -> MachineAction:
+        if confirmed:
+            self._state = MachineState.POWER_OFF
+            return _action(
+                machine,
+                ActionType.POWER_OFF,
+                ResultStatus.SUCCESS,
+                result={"state": self._state.value},
+                summary=f"{machine.name} mock power-off completed; state is power_off.",
+            )
+
         return _confirmation_required_action(
             machine,
             ActionType.POWER_OFF,
@@ -46,7 +56,17 @@ class MockPowerController:
             summary=f"{machine.name} mock power-off requires confirmation; no power action ran.",
         )
 
-    def reboot(self, machine: MachineEndpoint) -> MachineAction:
+    def reboot(self, machine: MachineEndpoint, *, confirmed: bool = False) -> MachineAction:
+        if confirmed:
+            self._state = MachineState.BOOTING
+            return _action(
+                machine,
+                ActionType.REBOOT,
+                ResultStatus.SUCCESS,
+                result={"state": self._state.value},
+                summary=f"{machine.name} mock reboot completed; state is booting.",
+            )
+
         return _confirmation_required_action(
             machine,
             ActionType.REBOOT,
@@ -106,7 +126,22 @@ class MockKVMController:
             summary=f"Captured deterministic mock screen for {machine.name}.",
         )
 
-    def send_key(self, machine: MachineEndpoint, key: str) -> MachineAction:
+    def send_key(
+        self,
+        machine: MachineEndpoint,
+        key: str,
+        *,
+        confirmed: bool = False,
+    ) -> MachineAction:
+        if confirmed:
+            return _action(
+                machine,
+                ActionType.SEND_KEY,
+                ResultStatus.SUCCESS,
+                result={"key": key, "sent": False},
+                summary=f"Mock key '{key}' for {machine.name} accepted; no real input was sent.",
+            )
+
         summary = f"Mock key '{key}' for {machine.name} requires confirmation; no input was sent."
         return _confirmation_required_action(
             machine,
@@ -115,7 +150,22 @@ class MockKVMController:
             summary=summary,
         )
 
-    def send_macro(self, machine: MachineEndpoint, keys: list[str]) -> MachineAction:
+    def send_macro(
+        self,
+        machine: MachineEndpoint,
+        keys: list[str],
+        *,
+        confirmed: bool = False,
+    ) -> MachineAction:
+        if confirmed:
+            return _action(
+                machine,
+                ActionType.SEND_MACRO,
+                ResultStatus.SUCCESS,
+                result={"keys": list(keys), "sent": False},
+                summary=f"Mock macro for {machine.name} accepted; no real input was sent.",
+            )
+
         return _confirmation_required_action(
             machine,
             ActionType.SEND_MACRO,

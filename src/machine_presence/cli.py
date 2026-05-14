@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from machine_presence import __version__
-from machine_presence.config import ConfigError, load_machine_registry
+from machine_presence.adapters import AdapterConfigError
+from machine_presence.config import ConfigError
+from machine_presence.core import DomainValidationError, MachineAction
+from machine_presence.runtime import MachinePresenceService
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -17,6 +21,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Show the Machine Presence SDK version and exit.",
     )
+    parser.add_argument(
+        "--config",
+        default="machine_presence.toml",
+        help="Path to machine_presence.toml.",
+    )
 
     subparsers = parser.add_subparsers(dest="command")
     machines_parser = subparsers.add_parser(
@@ -25,9 +34,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     machines_parser.add_argument(
         "--config",
-        required=True,
+        dest="command_config",
         help="Path to machine_presence.toml.",
     )
+
+    _add_machine_command(subparsers, "status", "Get machine power/status state.")
+    _add_machine_command(subparsers, "probe", "Run machine health probe.")
+    _add_machine_command(subparsers, "power-on", "Power on a machine through its adapter.")
+    _add_machine_command(
+        subparsers,
+        "power-off",
+        "Request machine power-off through its adapter.",
+        confirmed=True,
+    )
+    _add_machine_command(
+        subparsers,
+        "reboot",
+        "Request machine reboot through its adapter.",
+        confirmed=True,
+    )
+    _add_machine_command(subparsers, "open", "Open a remote session.")
+    _add_machine_command(subparsers, "screenshot", "Capture a screen through KVM adapter.")
     return parser
 
 
@@ -39,21 +66,43 @@ def main(argv: list[str] | None = None) -> int:
         print(f"machine-presence {__version__}")
         return 0
 
+    config_path = getattr(args, "command_config", None) or args.config
+
     if args.command == "machines":
-        return _list_machines(args.config)
+        return _list_machines(config_path)
+
+    if args.command is not None:
+        return _execute_action(args, config_path)
 
     parser.print_help()
     return 0
 
 
+def _add_machine_command(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+    name: str,
+    help_text: str,
+    *,
+    confirmed: bool = False,
+) -> None:
+    command = subparsers.add_parser(name, help=help_text)
+    command.add_argument("machine_id")
+    if confirmed:
+        command.add_argument(
+            "--confirmed",
+            action="store_true",
+            help="Explicitly confirm a dangerous mock action.",
+        )
+
+
 def _list_machines(config_path: str) -> int:
     try:
-        registry = load_machine_registry(config_path)
-    except ConfigError as exc:
-        print(f"Config error: {exc}", file=sys.stderr)
+        service = MachinePresenceService.from_config(config_path)
+    except (AdapterConfigError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
         return 2
 
-    for machine in registry.list_machines():
+    for machine in service.list_machines():
         tags = ", ".join(machine.tags) if machine.tags else "-"
         if machine.capabilities.supports_any():
             capabilities = ", ".join(machine.capabilities.to_names())
@@ -62,3 +111,44 @@ def _list_machines(config_path: str) -> int:
         print(f"{machine.id}\t{machine.name}\ttags={tags}\tcapabilities={capabilities}")
 
     return 0
+
+
+def _execute_action(args: argparse.Namespace, config_path: str) -> int:
+    try:
+        service = MachinePresenceService.from_config(config_path)
+        action = _dispatch_action(service, args)
+    except (AdapterConfigError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
+        return 2
+
+    _print_action(action)
+    return 0
+
+
+def _dispatch_action(service: MachinePresenceService, args: argparse.Namespace) -> MachineAction:
+    machine_id = args.machine_id
+    if args.command == "status":
+        return service.get_status(machine_id)
+    if args.command == "probe":
+        return service.probe(machine_id)
+    if args.command == "power-on":
+        return service.power_on(machine_id)
+    if args.command == "power-off":
+        return service.power_off(machine_id, confirmed=args.confirmed)
+    if args.command == "reboot":
+        return service.reboot(machine_id, confirmed=args.confirmed)
+    if args.command == "open":
+        return service.open_remote_session(machine_id)
+    if args.command == "screenshot":
+        return service.capture_screen(machine_id)
+    raise DomainValidationError(f"Unknown command: {args.command}")
+
+
+def _print_action(action: MachineAction) -> None:
+    print(f"{action.status.value}\t{action.action_type.value}\t{action.summary}")
+    if action.result:
+        print(json.dumps(action.result, sort_keys=True))
+
+
+def _print_error(error: Exception) -> None:
+    print(f"Config error: {error}", file=sys.stderr)

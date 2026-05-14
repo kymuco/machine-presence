@@ -48,8 +48,10 @@ python -m pip install -e ".[dev]"
 ```powershell
 machine_presence --version
 python -m machine_presence --version
-machine_presence machines --config examples/machine_presence.toml
-python -m machine_presence machines --config examples/machine_presence.toml
+machine_presence --config examples/machine_presence.toml machines
+machine_presence --config examples/machine_presence.toml status home_pc
+machine_presence --config examples/machine_presence.toml reboot home_pc
+python -m machine_presence --config examples/machine_presence.toml status home_pc
 pytest
 ruff check .
 ```
