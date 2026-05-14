@@ -9,7 +9,15 @@ from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
-from machine_presence.runtime import MachinePresenceService
+from machine_presence.runtime import (
+    DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
+    DEFAULT_HEARTBEAT_PATH,
+    DEFAULT_OFFLINE_AFTER_SECONDS,
+    DEFAULT_STALE_AFTER_SECONDS,
+    HeartbeatRuntimeConfig,
+    MachinePresenceService,
+    read_heartbeat_status,
+)
 from machine_presence.server import create_app
 from machine_presence.server.auth import resolve_control_token, validate_serve_security
 
@@ -84,6 +92,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of recent audit events to show.",
     )
 
+    agent_parser = subparsers.add_parser("agent-status", help="Show local heartbeat status.")
+    agent_parser.add_argument(
+        "--heartbeat-path",
+        default=str(DEFAULT_HEARTBEAT_PATH),
+        help="Path to heartbeat.json.",
+    )
+    agent_parser.add_argument(
+        "--stale-after",
+        type=float,
+        default=DEFAULT_STALE_AFTER_SECONDS,
+        help="Seconds before a heartbeat is considered degraded.",
+    )
+    agent_parser.add_argument(
+        "--offline-after",
+        type=float,
+        default=DEFAULT_OFFLINE_AFTER_SECONDS,
+        help="Seconds before a heartbeat is considered offline.",
+    )
+
     serve_parser = subparsers.add_parser("serve", help="Run the Machine Presence HTTP API.")
     serve_parser.add_argument(
         "--config",
@@ -105,6 +132,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--token",
         help="Bearer token required for protected endpoints.",
     )
+    serve_parser.add_argument(
+        "--heartbeat-path",
+        default=str(DEFAULT_HEARTBEAT_PATH),
+        help="Path where serve writes heartbeat.json.",
+    )
+    serve_parser.add_argument(
+        "--heartbeat-interval",
+        type=float,
+        default=DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
+        help="Seconds between heartbeat updates.",
+    )
     return parser
 
 
@@ -123,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "audit":
         return _show_audit(args, config_path)
+
+    if args.command == "agent-status":
+        return _agent_status(args)
 
     if args.command == "sessions":
         return _list_sessions(args, config_path)
@@ -233,6 +274,17 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
     return 0
 
 
+def _agent_status(args: argparse.Namespace) -> int:
+    status = read_heartbeat_status(
+        args.heartbeat_path,
+        stale_after_seconds=args.stale_after,
+        offline_after_seconds=args.offline_after,
+    )
+    print(f"{status.status}\tagent_heartbeat\t{status.summary}")
+    print(json.dumps(status.to_dict(), sort_keys=True))
+    return 0
+
+
 def _serve(args: argparse.Namespace, config_path: str) -> int:
     token = resolve_control_token(args.token)
     try:
@@ -254,7 +306,16 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
 
     import uvicorn
 
-    app = create_app(service, token=token)
+    app = create_app(
+        service,
+        token=token,
+        heartbeat_config=HeartbeatRuntimeConfig(
+            path=args.heartbeat_path,
+            bind_host=args.host,
+            port=args.port,
+            interval_seconds=args.heartbeat_interval,
+        ),
+    )
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
 

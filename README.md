@@ -114,6 +114,26 @@ The server refuses to bind to `0.0.0.0` without a token. You can also provide
 the token through `MACHINE_PRESENCE_CONTROL_TOKEN`.
 The web panel keeps the token only in the current browser tab memory.
 
+## Local Agent Heartbeat
+
+When the HTTP server is running, Machine Presence SDK writes a lightweight
+runtime marker to `.machine_presence/heartbeat.json`. The marker contains the
+UTC timestamp, hostname, process id, SDK version, server bind host, port, and
+process uptime. It does not require administrator rights.
+
+The API exposes the current heartbeat status at `/api/agent/heartbeat`; this
+endpoint uses the same bearer-token protection as the rest of the control API
+when a token is configured. The CLI can inspect the marker without starting the
+server:
+
+```powershell
+machine_presence agent-status
+machine_presence serve --config examples/machine_presence.toml --heartbeat-interval 5
+```
+
+A fresh marker reports `online`, a stale marker reports `degraded`, and a
+missing or very old marker reports `offline`.
+
 ## Python
 
 The project requires Python 3.11 or newer. This is a careful baseline for the
@@ -139,6 +159,7 @@ machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml audit --limit 5
+machine_presence agent-status
 machine_presence serve --config examples/machine_presence.toml
 python -m machine_presence --config examples/machine_presence.toml status home_pc
 pytest

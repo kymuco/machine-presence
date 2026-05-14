@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi.testclient import TestClient
 
 from machine_presence.adapters import (
@@ -17,7 +19,12 @@ from machine_presence.core import (
     MachineRegistry,
     RemoteSessionProfile,
 )
-from machine_presence.runtime import MachinePresenceService
+from machine_presence.runtime import (
+    HeartbeatPayload,
+    HeartbeatRuntimeConfig,
+    HeartbeatStatus,
+    MachinePresenceService,
+)
 from machine_presence.server import create_app
 
 
@@ -41,6 +48,40 @@ def test_protected_endpoints_require_bearer_token_when_configured() -> None:
     assert authorized.json()[0]["id"] == "home_pc"
 
 
+def test_agent_heartbeat_endpoint_uses_auth_and_returns_status(tmp_path) -> None:
+    status = HeartbeatStatus(
+        status="online",
+        path=str(tmp_path / "heartbeat.json"),
+        summary="Local Machine Presence service heartbeat is fresh.",
+        heartbeat=HeartbeatPayload(
+            timestamp=datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC),
+            hostname="dev-host",
+            process_id=1234,
+            version="0.test",
+            uptime_seconds=12.5,
+            bind_host="127.0.0.1",
+            port=8765,
+        ),
+        age_seconds=2.0,
+    )
+    client = TestClient(
+        create_app(
+            _service(),
+            token="dev-token",
+            heartbeat_status_reader=lambda: status,
+        )
+    )
+
+    unauthorized = client.get("/api/agent/heartbeat")
+    authorized = client.get("/api/agent/heartbeat", headers=_auth())
+
+    assert unauthorized.status_code == 401
+    assert authorized.status_code == 200
+    assert authorized.json()["status"] == "online"
+    assert authorized.json()["heartbeat"]["hostname"] == "dev-host"
+    assert authorized.json()["heartbeat"]["bind_host"] == "127.0.0.1"
+
+
 def test_endpoints_work_without_token_when_auth_is_not_configured() -> None:
     client = TestClient(create_app(_service()))
 
@@ -48,6 +89,28 @@ def test_endpoints_work_without_token_when_auth_is_not_configured() -> None:
 
     assert response.status_code == 200
     assert response.json()[0]["id"] == "home_pc"
+
+
+def test_server_startup_writes_heartbeat_marker(tmp_path) -> None:
+    heartbeat_path = tmp_path / "heartbeat.json"
+    app = create_app(
+        _service(),
+        heartbeat_config=HeartbeatRuntimeConfig(
+            path=heartbeat_path,
+            bind_host="127.0.0.1",
+            port=8765,
+            interval_seconds=60,
+        ),
+    )
+
+    with TestClient(app) as client:
+        response = client.get("/api/agent/heartbeat")
+
+    assert response.status_code == 200
+    assert heartbeat_path.exists()
+    assert response.json()["status"] == "online"
+    assert response.json()["heartbeat"]["bind_host"] == "127.0.0.1"
+    assert response.json()["heartbeat"]["port"] == 8765
 
 
 def test_machine_status_probe_remote_and_screenshot_endpoints() -> None:

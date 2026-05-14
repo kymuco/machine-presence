@@ -10,7 +10,7 @@ from machine_presence.core import (
     MachineEndpoint,
     RemoteSessionProfile,
 )
-from machine_presence.runtime import MachinePresenceService
+from machine_presence.runtime import HeartbeatStatus, MachinePresenceService
 from machine_presence.server.auth import AuthConfig, require_bearer_token
 
 CONFIRMATION_BODY = Body(default=None)
@@ -20,6 +20,10 @@ def register_routes(app: FastAPI) -> None:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/agent/heartbeat", dependencies=[Depends(_auth_dependency)])
+    def agent_heartbeat(request: Request) -> dict[str, Any]:
+        return _heartbeat_status(request).to_dict()
 
     @app.get("/api/machines", dependencies=[Depends(_auth_dependency)])
     def list_machines(request: Request) -> list[dict[str, Any]]:
@@ -109,6 +113,10 @@ def _service(request: Request) -> MachinePresenceService:
 
 def _auth_config(request: Request) -> AuthConfig:
     return request.app.state.auth_config
+
+
+def _heartbeat_status(request: Request) -> HeartbeatStatus:
+    return request.app.state.heartbeat_status_reader()
 
 
 def _machine_to_dict(machine: MachineEndpoint) -> dict[str, Any]:

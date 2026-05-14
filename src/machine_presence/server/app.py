@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -9,7 +11,15 @@ from fastapi.staticfiles import StaticFiles
 from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
 from machine_presence.core import DomainValidationError
-from machine_presence.runtime import MachinePresenceService
+from machine_presence.runtime import (
+    DEFAULT_HEARTBEAT_PATH,
+    HeartbeatRuntimeConfig,
+    HeartbeatStatus,
+    HeartbeatSupervisor,
+    HeartbeatWriter,
+    MachinePresenceService,
+    read_heartbeat_status,
+)
 from machine_presence.server.auth import AuthConfig
 from machine_presence.server.routes import register_routes
 
@@ -18,10 +28,22 @@ def create_app(
     service: MachinePresenceService,
     *,
     token: str | None = None,
+    heartbeat_config: HeartbeatRuntimeConfig | None = None,
+    heartbeat_status_reader: Callable[[], HeartbeatStatus] | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Machine Presence SDK", version="0.1.0")
+    app = FastAPI(
+        title="Machine Presence SDK",
+        version="0.1.0",
+        lifespan=_heartbeat_lifespan(heartbeat_config) if heartbeat_config is not None else None,
+    )
     app.state.machine_presence_service = service
     app.state.auth_config = AuthConfig(token=token)
+    app.state.heartbeat_path = (
+        heartbeat_config.path if heartbeat_config is not None else DEFAULT_HEARTBEAT_PATH
+    )
+    app.state.heartbeat_status_reader = heartbeat_status_reader or (
+        lambda: read_heartbeat_status(app.state.heartbeat_path)
+    )
     _register_exception_handlers(app)
     register_routes(app)
     _register_static_ui(app)
@@ -40,6 +62,33 @@ def _register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AuditWriteError)
     def audit_error_handler(_, exc: AuditWriteError) -> JSONResponse:
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
+def _heartbeat_lifespan(
+    config: HeartbeatRuntimeConfig,
+) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        supervisor = _heartbeat_supervisor(config)
+        app.state.heartbeat_supervisor = supervisor
+        await supervisor.start()
+        try:
+            yield
+        finally:
+            await supervisor.stop()
+
+    return lifespan
+
+
+def _heartbeat_supervisor(config: HeartbeatRuntimeConfig) -> HeartbeatSupervisor:
+    return HeartbeatSupervisor(
+        HeartbeatWriter(
+            path=config.path,
+            bind_host=config.bind_host,
+            port=config.port,
+        ),
+        interval_seconds=config.interval_seconds,
+    )
 
 
 def _register_static_ui(app: FastAPI) -> None:
