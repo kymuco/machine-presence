@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from machine_presence.adapters.registry import AdapterConfigError, AdapterRegistry
+from machine_presence.audit.sinks import DEFAULT_AUDIT_LOG_PATH
 from machine_presence.config.schema import MachineConfig
 from machine_presence.core import DomainValidationError
 from machine_presence.core.registry import MachineRegistry
@@ -34,6 +35,19 @@ def load_adapter_registry(config_path: str | Path) -> AdapterRegistry:
         return AdapterRegistry.from_config(adapter_configs)
     except (AdapterConfigError, ValueError) as exc:
         raise ConfigError(str(exc)) from exc
+
+
+def load_audit_log_path(config_path: str | Path) -> Path:
+    path = Path(config_path)
+    data = _load_toml(path)
+    audit_data = data.get("audit", {})
+    if not isinstance(audit_data, dict):
+        raise ConfigError("'audit' must be a TOML table")
+
+    audit_path = audit_data.get("path", DEFAULT_AUDIT_LOG_PATH)
+    if not isinstance(audit_path, (str, Path)) or not str(audit_path).strip():
+        raise ConfigError("'audit.path' must be a non-empty string")
+    return Path(audit_path)
 
 
 def _load_toml(path: Path) -> dict[str, Any]:

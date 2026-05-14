@@ -51,9 +51,12 @@ python -m machine_presence --version
 machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
 machine_presence --config examples/machine_presence.toml reboot home_pc
+machine_presence --config examples/machine_presence.toml audit --limit 5
 python -m machine_presence --config examples/machine_presence.toml status home_pc
 pytest
 ruff check .
 ```
 
 Both version commands should print the `machine-presence` package version.
+Runtime actions append audit events to `.machine_presence/audit.jsonl` by default.
+Use `--audit-log <path>` to write or read a different JSONL audit file.

@@ -8,6 +8,7 @@ from machine_presence.adapters import (
     MockPowerController,
     MockRemoteSessionProvider,
 )
+from machine_presence.audit import InMemoryAuditSink
 from machine_presence.core import (
     Capabilities,
     MachineEndpoint,
@@ -17,8 +18,11 @@ from machine_presence.core import (
 from machine_presence.runtime import MachinePresenceService
 
 
-def test_service_loads_from_config_and_runs_mock_actions() -> None:
-    service = MachinePresenceService.from_config("examples/machine_presence.toml")
+def test_service_loads_from_config_and_runs_mock_actions(tmp_path) -> None:
+    service = MachinePresenceService.from_config(
+        "examples/machine_presence.toml",
+        audit_log_path=tmp_path / "audit.jsonl",
+    )
 
     machines = service.list_machines()
     status = service.get_status("home_pc")
@@ -94,6 +98,7 @@ def test_missing_capability_returns_unsupported_without_traceback() -> None:
                 )
             }
         ),
+        audit_sink=InMemoryAuditSink(),
     )
 
     action = service.open_remote_session("limited")
@@ -143,4 +148,5 @@ def _service() -> MachinePresenceService:
                 )
             }
         ),
+        audit_sink=InMemoryAuditSink(),
     )

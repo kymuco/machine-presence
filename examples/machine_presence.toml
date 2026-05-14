@@ -1,3 +1,6 @@
+[audit]
+path = ".machine_presence/audit.jsonl"
+
 [machines.home_pc]
 name = "Home PC"
 tags = ["main", "windows", "gpu"]

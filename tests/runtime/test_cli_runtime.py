@@ -4,7 +4,7 @@ import subprocess
 import sys
 
 
-def test_module_cli_status_command() -> None:
+def test_module_cli_status_command(tmp_path) -> None:
     result = subprocess.run(
         [
             sys.executable,
@@ -12,6 +12,8 @@ def test_module_cli_status_command() -> None:
             "machine_presence",
             "--config",
             "examples/machine_presence.toml",
+            "--audit-log",
+            str(tmp_path / "audit.jsonl"),
             "status",
             "home_pc",
         ],
@@ -24,12 +26,14 @@ def test_module_cli_status_command() -> None:
     assert '"state": "power_off"' in result.stdout
 
 
-def test_console_cli_machines_command_with_global_config() -> None:
+def test_console_cli_machines_command_with_global_config(tmp_path) -> None:
     result = subprocess.run(
         [
             "machine_presence",
             "--config",
             "examples/machine_presence.toml",
+            "--audit-log",
+            str(tmp_path / "audit.jsonl"),
             "machines",
         ],
         check=True,

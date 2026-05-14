@@ -6,6 +6,7 @@ import sys
 
 from machine_presence import __version__
 from machine_presence.adapters import AdapterConfigError
+from machine_presence.audit import AuditWriteError
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
 from machine_presence.runtime import MachinePresenceService
@@ -25,6 +26,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         default="machine_presence.toml",
         help="Path to machine_presence.toml.",
+    )
+    parser.add_argument(
+        "--audit-log",
+        help="Override audit JSONL path.",
+    )
+    parser.add_argument(
+        "--requested-by",
+        default="local",
+        help="Requester identity written to audit events.",
     )
 
     subparsers = parser.add_subparsers(dest="command")
@@ -55,6 +65,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_machine_command(subparsers, "open", "Open a remote session.")
     _add_machine_command(subparsers, "screenshot", "Capture a screen through KVM adapter.")
+
+    audit_parser = subparsers.add_parser("audit", help="Show recent audit events.")
+    audit_parser.add_argument(
+        "--limit",
+        type=int,
+        default=20,
+        help="Number of recent audit events to show.",
+    )
     return parser
 
 
@@ -70,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "machines":
         return _list_machines(config_path)
+
+    if args.command == "audit":
+        return _show_audit(args, config_path)
 
     if args.command is not None:
         return _execute_action(args, config_path)
@@ -98,7 +119,7 @@ def _add_machine_command(
 def _list_machines(config_path: str) -> int:
     try:
         service = MachinePresenceService.from_config(config_path)
-    except (AdapterConfigError, ConfigError, DomainValidationError) as exc:
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
         _print_error(exc)
         return 2
 
@@ -115,13 +136,37 @@ def _list_machines(config_path: str) -> int:
 
 def _execute_action(args: argparse.Namespace, config_path: str) -> int:
     try:
-        service = MachinePresenceService.from_config(config_path)
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            requested_by=args.requested_by,
+        )
         action = _dispatch_action(service, args)
-    except (AdapterConfigError, ConfigError, DomainValidationError) as exc:
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
         _print_error(exc)
         return 2
 
     _print_action(action)
+    return 0
+
+
+def _show_audit(args: argparse.Namespace, config_path: str) -> int:
+    try:
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            requested_by=args.requested_by,
+        )
+        events = service.recent_audit_events(args.limit)
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
+        return 2
+
+    for event in events:
+        print(
+            f"{event.timestamp.isoformat()}\t{event.machine_id}\t"
+            f"{event.action_type.value}\t{event.result_status.value}\t{event.summary}"
+        )
     return 0
 
 

@@ -27,6 +27,10 @@ class AdapterBundle:
     health: HealthProbe | None = None
     remote: RemoteSessionProvider | None = None
     kvm: KVMController | None = None
+    power_kind: str | None = None
+    health_kind: str | None = None
+    remote_kind: str | None = None
+    kvm_kind: str | None = None
 
 
 class AdapterRegistry:
@@ -58,6 +62,10 @@ def _build_bundle(machine_id: str, config: dict[str, Any]) -> AdapterBundle:
         health=_build_health(machine_id, config.get("health")),
         remote=_build_remote(machine_id, config.get("remote")),
         kvm=_build_kvm(machine_id, config.get("kvm")),
+        power_kind=_adapter_kind(config.get("power")),
+        health_kind=_adapter_kind(config.get("health")),
+        remote_kind=_adapter_kind(config.get("remote")),
+        kvm_kind=_adapter_kind(config.get("kvm")),
     )
 
 
@@ -107,3 +115,11 @@ def _require_kind(machine_id: str, section: str, config: Any, *, expected: str) 
         raise AdapterConfigError(
             f"Machine '{machine_id}': unsupported {section} adapter kind '{kind}'"
         )
+
+
+def _adapter_kind(config: Any) -> str | None:
+    if isinstance(config, dict):
+        kind = config.get("kind")
+        if isinstance(kind, str):
+            return kind
+    return None
