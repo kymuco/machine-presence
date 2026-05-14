@@ -46,8 +46,9 @@ all interfaces and provide a control token:
 machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
 
-Then open `http://<pc-lan-or-tailscale-ip>:8765/api/health` from the phone.
-Protected endpoints require:
+Then open `http://<pc-lan-or-tailscale-ip>:8765/` from the phone for the web
+panel, or `http://<pc-lan-or-tailscale-ip>:8765/api/health` for a health check.
+Protected API endpoints require:
 
 ```text
 Authorization: Bearer dev-token
@@ -55,6 +56,7 @@ Authorization: Bearer dev-token
 
 The server refuses to bind to `0.0.0.0` without a token. You can also provide
 the token through `MACHINE_PRESENCE_CONTROL_TOKEN`.
+The web panel keeps the token only in the current browser tab memory.
 
 ## Python
 

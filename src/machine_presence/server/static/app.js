@@ -1,0 +1,237 @@
+(() => {
+  let controlToken = "";
+  const machinesById = new Map();
+
+  const elements = {
+    auditList: document.querySelector("#auditList"),
+    clearTokenButton: document.querySelector("#clearTokenButton"),
+    errorBox: document.querySelector("#errorBox"),
+    machineCount: document.querySelector("#machineCount"),
+    machines: document.querySelector("#machines"),
+    refreshAllButton: document.querySelector("#refreshAllButton"),
+    refreshAuditButton: document.querySelector("#refreshAuditButton"),
+    resultBox: document.querySelector("#resultBox"),
+    tokenInput: document.querySelector("#tokenInput"),
+    applyTokenButton: document.querySelector("#applyTokenButton"),
+    template: document.querySelector("#machineCardTemplate"),
+  };
+
+  const actionMap = {
+    status: { method: "GET", path: (id) => `/api/machines/${id}/status` },
+    probe: { method: "POST", path: (id) => `/api/machines/${id}/probe` },
+    "power-on": { method: "POST", path: (id) => `/api/machines/${id}/power-on` },
+    "power-off": {
+      method: "POST",
+      path: (id) => `/api/machines/${id}/power-off`,
+      dangerous: true,
+      risk: "high",
+    },
+    reboot: {
+      method: "POST",
+      path: (id) => `/api/machines/${id}/reboot`,
+      dangerous: true,
+      risk: "high",
+    },
+    "remote-session": {
+      method: "POST",
+      path: (id) => `/api/machines/${id}/remote-session`,
+    },
+    screenshot: { method: "POST", path: (id) => `/api/machines/${id}/screenshot` },
+  };
+
+  elements.applyTokenButton.addEventListener("click", () => {
+    controlToken = elements.tokenInput.value.trim();
+    elements.tokenInput.value = "";
+    showResult(controlToken ? "Control token applied for this tab." : "Control token cleared.");
+    loadAll();
+  });
+
+  elements.clearTokenButton.addEventListener("click", () => {
+    controlToken = "";
+    elements.tokenInput.value = "";
+    showResult("Control token cleared.");
+  });
+
+  elements.refreshAllButton.addEventListener("click", loadAll);
+  elements.refreshAuditButton.addEventListener("click", loadAudit);
+
+  async function loadAll() {
+    clearError();
+    try {
+      const machines = await apiRequest("/api/machines");
+      renderMachines(machines);
+      await Promise.all(machines.map((machine) => refreshStatus(machine.id)));
+      await loadAudit();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function loadAudit() {
+    try {
+      const events = await apiRequest("/api/audit?limit=10");
+      renderAudit(events);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function renderMachines(machines) {
+    elements.machines.replaceChildren();
+    elements.machineCount.textContent = String(machines.length);
+    machinesById.clear();
+
+    for (const machine of machines) {
+      machinesById.set(machine.id, machine);
+      const card = elements.template.content.firstElementChild.cloneNode(true);
+      card.dataset.machineId = machine.id;
+      card.querySelector('[data-field="name"]').textContent = machine.name;
+      card.querySelector('[data-field="id"]').textContent = machine.id;
+      renderChips(card.querySelector('[data-field="tags"]'), machine.tags, "chip");
+      renderCapabilities(card.querySelector('[data-field="capabilities"]'), machine.capabilities);
+
+      for (const button of card.querySelectorAll("[data-action]")) {
+        button.addEventListener("click", () => runAction(machine.id, button.dataset.action));
+      }
+      elements.machines.append(card);
+    }
+  }
+
+  function renderChips(container, values, className) {
+    container.replaceChildren();
+    for (const value of values || []) {
+      const chip = document.createElement("span");
+      chip.className = className;
+      chip.textContent = value;
+      container.append(chip);
+    }
+  }
+
+  function renderCapabilities(container, capabilities) {
+    const enabled = Object.entries(capabilities)
+      .filter(([, value]) => value)
+      .map(([key]) => key);
+    renderChips(container, enabled, "capability");
+  }
+
+  async function refreshStatus(machineId) {
+    const action = await apiRequest(`/api/machines/${machineId}/status`);
+    updateState(machineId, action.result?.state || action.status);
+    return action;
+  }
+
+  async function runAction(machineId, actionName) {
+    const config = actionMap[actionName];
+    if (!config) {
+      showError(`Unknown action: ${actionName}`);
+      return;
+    }
+
+    const confirmed = confirmDangerous(config, machineId);
+    if (confirmed === null) {
+      showResult("Action cancelled.");
+      return;
+    }
+
+    try {
+      clearError();
+      const action = await apiRequest(config.path(machineId), {
+        method: config.method,
+        body: config.dangerous ? { confirmed } : undefined,
+      });
+      showAction(action);
+      if (action.result?.state) {
+        updateState(machineId, action.result.state);
+      }
+      if (action.action_type === "open_remote_session" && action.result?.url) {
+        window.open(action.result.url, "_blank", "noopener,noreferrer");
+      }
+      await loadAudit();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function confirmDangerous(config, machineId) {
+    if (!config.dangerous) {
+      return false;
+    }
+    const machine = machinesById.get(machineId);
+    const name = machine ? machine.name : machineId;
+    const accepted = window.confirm(
+      `${name}: this is a ${config.risk} risk action and requires confirmation.`
+    );
+    return accepted ? true : null;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const headers = { Accept: "application/json" };
+    if (controlToken) {
+      headers.Authorization = `Bearer ${controlToken}`;
+    }
+    if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const response = await fetch(path, {
+      method: options.method || "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    const text = await response.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!response.ok) {
+      const detail = data && data.detail ? data.detail : response.statusText;
+      throw new Error(`${response.status}: ${detail}`);
+    }
+    return data;
+  }
+
+  function updateState(machineId, state) {
+    const card = elements.machines.querySelector(`[data-machine-id="${machineId}"]`);
+    if (card) {
+      card.querySelector('[data-field="state"]').textContent = state || "unknown";
+    }
+  }
+
+  function showAction(action) {
+    const lines = [
+      `${action.status} · ${action.action_type}`,
+      action.summary,
+      action.requires_confirmation ? "Confirmation required." : "",
+      action.result ? JSON.stringify(action.result, null, 2) : "",
+    ].filter(Boolean);
+    showResult(lines.join("\n"));
+  }
+
+  function renderAudit(events) {
+    elements.auditList.replaceChildren();
+    for (const event of events) {
+      const item = document.createElement("article");
+      item.className = "audit-item";
+      item.innerHTML = `
+        <strong>${event.machine_id} · ${event.action_type} · ${event.result_status}</strong>
+        <p>${event.timestamp}</p>
+        <p>${event.summary}</p>
+      `;
+      elements.auditList.append(item);
+    }
+  }
+
+  function showResult(message) {
+    elements.resultBox.textContent = message;
+    elements.resultBox.classList.remove("hidden");
+  }
+
+  function showError(message) {
+    elements.errorBox.textContent = message;
+    elements.errorBox.classList.remove("hidden");
+  }
+
+  function clearError() {
+    elements.errorBox.textContent = "";
+    elements.errorBox.classList.add("hidden");
+  }
+
+  loadAll();
+})();

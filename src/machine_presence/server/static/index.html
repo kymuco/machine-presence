@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Machine Presence SDK</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Machine Presence SDK</p>
+          <h1>Machine Control</h1>
+        </div>
+        <button id="refreshAllButton" type="button">Refresh</button>
+      </header>
+
+      <section class="panel token-panel" aria-labelledby="tokenHeading">
+        <div>
+          <h2 id="tokenHeading">Control Token</h2>
+          <p>Kept only in this browser tab memory.</p>
+        </div>
+        <div class="token-row">
+          <input
+            id="tokenInput"
+            type="password"
+            autocomplete="off"
+            placeholder="Bearer token"
+            aria-label="Control token"
+          >
+          <button id="applyTokenButton" type="button">Apply</button>
+          <button id="clearTokenButton" type="button">Clear</button>
+        </div>
+      </section>
+
+      <section id="errorBox" class="message error hidden" role="alert"></section>
+      <section id="resultBox" class="message hidden" aria-live="polite"></section>
+
+      <section class="section-heading">
+        <h2>Machines</h2>
+        <span id="machineCount">0</span>
+      </section>
+      <section id="machines" class="machine-list" aria-live="polite"></section>
+
+      <section class="section-heading">
+        <h2>Audit</h2>
+        <button id="refreshAuditButton" type="button">Refresh Audit</button>
+      </section>
+      <section id="auditList" class="audit-list" aria-live="polite"></section>
+    </main>
+
+    <template id="machineCardTemplate">
+      <article class="machine-card">
+        <div class="machine-head">
+          <div>
+            <h3 data-field="name"></h3>
+            <p data-field="id"></p>
+          </div>
+          <span class="state-pill" data-field="state">unknown</span>
+        </div>
+        <div class="chips" data-field="tags"></div>
+        <div class="capabilities" data-field="capabilities"></div>
+        <div class="actions">
+          <button data-action="status" type="button">Refresh status</button>
+          <button data-action="probe" type="button">Probe</button>
+          <button data-action="power-on" type="button">Power on</button>
+          <button class="danger" data-action="power-off" data-risk="high" type="button">
+            Power off · high risk
+          </button>
+          <button class="danger" data-action="reboot" data-risk="high" type="button">
+            Reboot · high risk
+          </button>
+          <button data-action="remote-session" type="button">Open remote session</button>
+          <button data-action="screenshot" type="button">Screenshot</button>
+        </div>
+      </article>
+    </template>
+
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

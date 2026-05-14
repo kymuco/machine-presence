@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from machine_presence.adapters import AdapterRegistry
+from machine_presence.audit import InMemoryAuditSink
+from machine_presence.core import MachineEndpoint, MachineRegistry
+from machine_presence.runtime import MachinePresenceService
+from machine_presence.server import create_app
+
+
+def test_root_serves_mobile_web_panel() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "Machine Control" in response.text
+    assert "/static/app.js" in response.text
+    assert 'id="tokenInput"' in response.text
+
+
+def test_static_assets_are_served() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    script = client.get("/static/app.js")
+    styles = client.get("/static/styles.css")
+
+    assert script.status_code == 200
+    assert "window.confirm" in script.text
+    assert "localStorage" not in script.text
+    assert styles.status_code == 200
+    assert "@media (max-width: 560px)" in styles.text
+
+
+def _service() -> MachinePresenceService:
+    machine = MachineEndpoint(id="home_pc", name="Home PC")
+    return MachinePresenceService(
+        MachineRegistry([machine]),
+        AdapterRegistry({"home_pc": {}}),
+        audit_sink=InMemoryAuditSink(),
+    )
