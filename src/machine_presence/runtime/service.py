@@ -65,6 +65,14 @@ class MachinePresenceService:
     def get_status(self, machine_id: str) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.power_control:
+            if machine.capabilities.health_probe:
+                bundle = self._adapters.for_machine(machine_id)
+                if bundle.health is not None:
+                    return self._record_action(
+                        _status_from_probe(machine, bundle.health.probe(machine)),
+                        confirmed=False,
+                        adapter_kind=bundle.health_kind,
+                    )
             return self._record_action(
                 _unsupported(machine, ActionType.STATUS, "power_control"),
                 confirmed=False,
@@ -326,6 +334,14 @@ def _unsupported(machine: MachineEndpoint, action_type: ActionType, missing: str
         ResultStatus.UNSUPPORTED,
         result={"missing": missing},
         summary=f"{machine.name} does not support {missing}.",
+    )
+
+
+def _status_from_probe(machine: MachineEndpoint, probe_action: MachineAction) -> MachineAction:
+    return MachineAction(machine_id=machine.id, action_type=ActionType.STATUS).with_result(
+        probe_action.status,
+        result=probe_action.result,
+        summary=f"{machine.name} software status from health probe: {probe_action.summary}",
     )
 
 

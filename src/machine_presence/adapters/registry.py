@@ -9,6 +9,7 @@ from machine_presence.adapters.base import (
     PowerController,
     RemoteSessionProvider,
 )
+from machine_presence.adapters.local import LocalHealthProbe, LocalRemoteSessionProvider
 from machine_presence.adapters.mock import (
     MockHealthProbe,
     MockKVMController,
@@ -79,7 +80,10 @@ def _build_power(machine_id: str, config: Any) -> PowerController | None:
 def _build_health(machine_id: str, config: Any) -> HealthProbe | None:
     if config is None:
         return None
-    _require_kind(machine_id, "health", config, expected="mock")
+    kind = _require_supported_kind(machine_id, "health", config, supported={"mock", "local"})
+    if kind == "local":
+        return LocalHealthProbe()
+
     reachable = config.get("reachable", True)
     if not isinstance(reachable, bool):
         raise AdapterConfigError(f"Machine '{machine_id}': health.reachable must be a boolean")
@@ -89,10 +93,17 @@ def _build_health(machine_id: str, config: Any) -> HealthProbe | None:
 def _build_remote(machine_id: str, config: Any) -> RemoteSessionProvider | None:
     if config is None:
         return None
-    _require_kind(machine_id, "remote", config, expected="mock")
+    kind = _require_supported_kind(
+        machine_id,
+        "remote",
+        config,
+        supported={"mock", "local_configured"},
+    )
     url = config.get("url")
     if not isinstance(url, str) or not url.strip():
         raise AdapterConfigError(f"Machine '{machine_id}': remote.url must be a non-empty string")
+    if kind == "local_configured":
+        return LocalRemoteSessionProvider(target=url)
     return MockRemoteSessionProvider(url=url)
 
 
@@ -115,6 +126,26 @@ def _require_kind(machine_id: str, section: str, config: Any, *, expected: str) 
         raise AdapterConfigError(
             f"Machine '{machine_id}': unsupported {section} adapter kind '{kind}'"
         )
+
+
+def _require_supported_kind(
+    machine_id: str,
+    section: str,
+    config: Any,
+    *,
+    supported: set[str],
+) -> str:
+    if not isinstance(config, dict):
+        raise AdapterConfigError(f"Machine '{machine_id}': {section} adapter must be a TOML table")
+
+    kind = config.get("kind")
+    if kind not in supported:
+        supported_list = ", ".join(sorted(supported))
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': unsupported {section} adapter kind '{kind}'. "
+            f"Supported kinds: {supported_list}"
+        )
+    return kind
 
 
 def _adapter_kind(config: Any) -> str | None:

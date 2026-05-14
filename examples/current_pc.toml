@@ -1,0 +1,17 @@
+[audit]
+path = ".machine_presence/current_pc-audit.jsonl"
+
+[machines.current_pc]
+name = "Current PC"
+tags = ["local", "software", "current"]
+capabilities = ["health_probe", "remote_session", "audit_log"]
+
+[machines.current_pc.metadata]
+description = "Software-local representation of the machine running Machine Presence SDK."
+
+[machines.current_pc.adapters.health]
+kind = "local"
+
+[machines.current_pc.adapters.remote]
+kind = "local_configured"
+url = "rustdesk://example-current-pc"

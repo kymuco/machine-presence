@@ -30,6 +30,24 @@ real OS, network, keyboard, mouse, shutdown, reboot, or hardware actions.
 Dangerous mock actions such as `power_off`, `reboot`, `send_key`, and
 `send_macro` return `pending_confirmation` by default.
 
+## Local Software Adapter
+
+`examples/current_pc.toml` describes the machine currently running Machine
+Presence SDK as a software-local endpoint. It can report hostname, platform,
+Python version, basic reachability, and best-effort uptime when that metric is
+available safely on the current OS. If a metric is unavailable, the action
+returns partial degraded information instead of failing.
+
+The local adapter is not power control. It never shuts down, reboots, wakes, or
+executes system commands. Remote access is only a configured link or instruction,
+such as a RustDesk URL:
+
+```powershell
+machine_presence --config examples/current_pc.toml status current_pc
+machine_presence --config examples/current_pc.toml probe current_pc
+machine_presence --config examples/current_pc.toml open current_pc
+```
+
 ## HTTP API
 
 The SDK can run a FastAPI server for local or phone-based control of mock
