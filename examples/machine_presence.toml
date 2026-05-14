@@ -1,0 +1,13 @@
+[machines.home_pc]
+name = "Home PC"
+tags = ["main", "windows", "gpu"]
+capabilities = ["power_control", "remote_session", "health_probe"]
+
+[machines.home_pc.metadata]
+location = "home"
+owner = "local"
+
+[machines.mock_server]
+name = "Mock Server"
+tags = ["mock", "test"]
+capabilities = ["power_control", "remote_session", "health_probe", "kvm_view", "hid_input"]

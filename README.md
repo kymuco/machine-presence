@@ -6,7 +6,7 @@ adapters, opening remote sessions, running mock KVM/remote-control scenarios,
 and keeping an audit log.
 
 The project is designed as a portable core: it can be used from Python code,
-through the `machine-presence` CLI, or as a foundation for future integrations
+through the `machine_presence` CLI, or as a foundation for future integrations
 with Wake-on-LAN, Xiaomi board, JetKVM, Luckfox PicoKVM, PiKVM, RustDesk,
 Tailscale, and RDP.
 
@@ -38,8 +38,10 @@ python -m pip install -e ".[dev]"
 ## Verification
 
 ```powershell
-machine-presence --version
+machine_presence --version
 python -m machine_presence --version
+machine_presence machines --config examples/machine_presence.toml
+python -m machine_presence machines --config examples/machine_presence.toml
 pytest
 ruff check .
 ```

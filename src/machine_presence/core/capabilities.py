@@ -28,6 +28,29 @@ class Capabilities:
 
         return cls(**{key: _as_bool(key, value) for key, value in data.items()})
 
+    @classmethod
+    def from_names(cls, names: list[str] | tuple[str, ...]) -> Capabilities:
+        if isinstance(names, str):
+            raise DomainValidationError("capabilities must be a list of capability names")
+
+        known_fields = set(cls.__dataclass_fields__)
+        values = dict.fromkeys(known_fields, False)
+
+        for name in names:
+            if not isinstance(name, str) or not name.strip():
+                raise DomainValidationError("capabilities must contain only non-empty strings")
+            if name not in known_fields:
+                known = ", ".join(sorted(known_fields))
+                raise DomainValidationError(
+                    f"Unknown capability '{name}'. Known capabilities: {known}"
+                )
+            values[name] = True
+
+        return cls(**values)
+
+    def to_names(self) -> list[str]:
+        return [name for name, enabled in self.to_dict().items() if enabled]
+
     def to_dict(self) -> dict[str, bool]:
         return asdict(self)
 

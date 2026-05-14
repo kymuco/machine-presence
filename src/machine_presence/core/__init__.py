@@ -4,6 +4,7 @@ from machine_presence.core.actions import ActionType, MachineAction, ResultStatu
 from machine_presence.core.capabilities import Capabilities
 from machine_presence.core.errors import DomainValidationError
 from machine_presence.core.models import MachineEndpoint, MachineState
+from machine_presence.core.registry import MachineRegistry
 
 __all__ = [
     "ActionType",
@@ -11,6 +12,7 @@ __all__ = [
     "DomainValidationError",
     "MachineAction",
     "MachineEndpoint",
+    "MachineRegistry",
     "MachineState",
     "ResultStatus",
     "RiskLevel",
