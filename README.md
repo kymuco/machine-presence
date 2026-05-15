@@ -18,6 +18,7 @@ Russian MVP documentation:
 - [Phone control setup](docs/02-phone-control-setup.ru.md)
 - [Security model](docs/03-security-model.ru.md)
 - [Adapter roadmap](docs/04-adapter-roadmap.ru.md)
+- [Autostart helper](docs/05-autostart.ru.md)
 
 ## MVP Status
 
@@ -134,6 +135,17 @@ machine_presence serve --config examples/machine_presence.toml --heartbeat-inter
 A fresh marker reports `online`, a stale marker reports `degraded`, and a
 missing or very old marker reports `offline`.
 
+## Autostart Helper
+
+Machine Presence SDK can render manual autostart files for Windows Scheduled
+Tasks and Linux systemd user services. The helper only prints scripts or unit
+files; it does not install, enable, or start anything by itself.
+
+```powershell
+machine_presence autostart render-windows --config examples/current_pc.toml --port 8765
+machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765
+```
+
 ## Python
 
 The project requires Python 3.11 or newer. This is a careful baseline for the
@@ -160,6 +172,8 @@ machine_presence --config examples/machine_presence.toml open home_pc --profile 
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml audit --limit 5
 machine_presence agent-status
+machine_presence autostart render-windows --config examples/current_pc.toml --port 8765
+machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765
 machine_presence serve --config examples/machine_presence.toml
 python -m machine_presence --config examples/machine_presence.toml status home_pc
 pytest

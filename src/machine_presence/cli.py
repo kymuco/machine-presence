@@ -7,6 +7,11 @@ import sys
 from machine_presence import __version__
 from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
+from machine_presence.autostart import (
+    AutostartSpec,
+    render_systemd_user_service,
+    render_windows_autostart,
+)
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
 from machine_presence.runtime import (
@@ -111,6 +116,30 @@ def build_parser() -> argparse.ArgumentParser:
         help="Seconds before a heartbeat is considered offline.",
     )
 
+    autostart_parser = subparsers.add_parser(
+        "autostart",
+        help="Render manual autostart scripts.",
+    )
+    autostart_subparsers = autostart_parser.add_subparsers(
+        dest="autostart_command",
+        required=True,
+    )
+    windows_parser = autostart_subparsers.add_parser(
+        "render-windows",
+        help="Render a PowerShell Scheduled Task script.",
+    )
+    _add_autostart_render_args(windows_parser)
+    windows_parser.add_argument(
+        "--task-name",
+        default="Machine Presence SDK",
+        help="Scheduled Task name used in the rendered script.",
+    )
+    systemd_parser = autostart_subparsers.add_parser(
+        "render-systemd",
+        help="Render a systemd user service file.",
+    )
+    _add_autostart_render_args(systemd_parser)
+
     serve_parser = subparsers.add_parser("serve", help="Run the Machine Presence HTTP API.")
     serve_parser.add_argument(
         "--config",
@@ -165,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "agent-status":
         return _agent_status(args)
 
+    if args.command == "autostart":
+        return _render_autostart(args)
+
     if args.command == "sessions":
         return _list_sessions(args, config_path)
 
@@ -194,6 +226,31 @@ def _add_machine_command(
             help="Explicitly confirm a dangerous mock action.",
         )
     return command
+
+
+def _add_autostart_render_args(command: argparse.ArgumentParser) -> None:
+    command.add_argument(
+        "--config",
+        dest="autostart_config",
+        required=True,
+        help="Path to machine_presence.toml used by the rendered service.",
+    )
+    command.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host passed to machine_presence serve. Defaults to 127.0.0.1.",
+    )
+    command.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port passed to machine_presence serve. Defaults to 8765.",
+    )
+    command.add_argument(
+        "--executable",
+        default="machine_presence",
+        help="Executable used by the rendered autostart file.",
+    )
 
 
 def _list_machines(config_path: str) -> int:
@@ -285,6 +342,28 @@ def _agent_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _render_autostart(args: argparse.Namespace) -> int:
+    try:
+        spec = AutostartSpec(
+            config_path=args.autostart_config,
+            host=args.host,
+            port=args.port,
+            executable=args.executable,
+        )
+        if args.autostart_command == "render-windows":
+            output = render_windows_autostart(spec, task_name=args.task_name)
+        elif args.autostart_command == "render-systemd":
+            output = render_systemd_user_service(spec)
+        else:
+            raise ValueError(f"Unknown autostart command: {args.autostart_command}")
+    except ValueError as exc:
+        _print_error(exc)
+        return 2
+
+    print(output, end="")
+    return 0
+
+
 def _serve(args: argparse.Namespace, config_path: str) -> int:
     token = resolve_control_token(args.token)
     try:
@@ -348,4 +427,4 @@ def _print_action(action: MachineAction) -> None:
 
 
 def _print_error(error: Exception) -> None:
-    print(f"Config error: {error}", file=sys.stderr)
+    print(f"Error: {error}", file=sys.stderr)
