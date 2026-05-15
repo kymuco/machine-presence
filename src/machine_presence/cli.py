@@ -24,7 +24,11 @@ from machine_presence.runtime import (
     read_heartbeat_status,
 )
 from machine_presence.server import create_app
-from machine_presence.server.auth import resolve_control_token, validate_serve_security
+from machine_presence.server.auth import (
+    is_public_bind,
+    resolve_control_token,
+    validate_serve_security,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -385,9 +389,17 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
 
     import uvicorn
 
+    if is_public_bind(args.host):
+        print(
+            "Security warning: Machine Presence SDK is binding outside 127.0.0.1. "
+            "A control token is enabled; do not expose this port directly to the internet.",
+            file=sys.stderr,
+        )
+
     app = create_app(
         service,
         token=token,
+        bind_host=args.host,
         heartbeat_config=HeartbeatRuntimeConfig(
             path=args.heartbeat_path,
             bind_host=args.host,

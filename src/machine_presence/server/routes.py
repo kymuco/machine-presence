@@ -11,7 +11,8 @@ from machine_presence.core import (
     RemoteSessionProfile,
 )
 from machine_presence.runtime import HeartbeatStatus, MachinePresenceService
-from machine_presence.server.auth import AuthConfig, require_bearer_token
+from machine_presence.server.auth import AuthConfig, FailedAuthRateLimiter, require_bearer_token
+from machine_presence.server.auth import security_status as build_security_status
 
 CONFIRMATION_BODY = Body(default=None)
 
@@ -20,6 +21,14 @@ def register_routes(app: FastAPI) -> None:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/security/status")
+    def security_status(request: Request) -> dict[str, bool | str]:
+        return build_security_status(
+            auth_config=_auth_config(request),
+            bind_host=request.app.state.bind_host,
+            audit_enabled=request.app.state.audit_enabled,
+        )
 
     @app.get("/api/agent/heartbeat", dependencies=[Depends(_auth_dependency)])
     def agent_heartbeat(request: Request) -> dict[str, Any]:
@@ -104,7 +113,12 @@ def _auth_dependency(
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> None:
-    require_bearer_token(_auth_config(request), authorization=authorization)
+    require_bearer_token(
+        _auth_config(request),
+        authorization=authorization,
+        client_id=_client_id(request),
+        rate_limiter=_auth_rate_limiter(request),
+    )
 
 
 def _service(request: Request) -> MachinePresenceService:
@@ -113,6 +127,16 @@ def _service(request: Request) -> MachinePresenceService:
 
 def _auth_config(request: Request) -> AuthConfig:
     return request.app.state.auth_config
+
+
+def _auth_rate_limiter(request: Request) -> FailedAuthRateLimiter:
+    return request.app.state.auth_rate_limiter
+
+
+def _client_id(request: Request) -> str:
+    if request.client is None:
+        return "unknown"
+    return request.client.host
 
 
 def _heartbeat_status(request: Request) -> HeartbeatStatus:

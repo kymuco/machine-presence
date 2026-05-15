@@ -1,8 +1,16 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import HTTPException
 
-from machine_presence.server.auth import resolve_control_token, validate_serve_security
+from machine_presence.server.auth import (
+    AuthConfig,
+    FailedAuthRateLimiter,
+    is_public_bind,
+    require_bearer_token,
+    resolve_control_token,
+    validate_serve_security,
+)
 
 
 def test_open_bind_requires_control_token() -> None:
@@ -17,6 +25,8 @@ def test_local_bind_does_not_require_control_token() -> None:
 def test_localhost_name_requires_token() -> None:
     with pytest.raises(ValueError, match="Control token is required"):
         validate_serve_security("localhost", None)
+
+    assert is_public_bind("localhost") is False
 
 
 def test_open_bind_allows_explicit_control_token() -> None:
@@ -33,3 +43,64 @@ def test_resolve_control_token_uses_environment(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("MACHINE_PRESENCE_CONTROL_TOKEN", "env-token")
 
     assert resolve_control_token(None) == "env-token"
+
+
+def test_auth_config_hashes_token_without_storing_raw_value() -> None:
+    auth = AuthConfig.from_token("dev-token")
+
+    assert auth.enabled is True
+    assert auth.verify("dev-token") is True
+    assert auth.verify("wrong-token") is False
+    assert not hasattr(auth, "token")
+    assert "dev-token" not in repr(auth)
+
+
+def test_failed_auth_rate_limiter_blocks_repeated_failures() -> None:
+    now = 100.0
+
+    def clock() -> float:
+        return now
+
+    auth = AuthConfig.from_token("dev-token")
+    limiter = FailedAuthRateLimiter(
+        max_failures=2,
+        window_seconds=60,
+        lockout_seconds=30,
+        clock=clock,
+    )
+
+    with pytest.raises(HTTPException) as first:
+        require_bearer_token(
+            auth,
+            authorization="Bearer wrong-token",
+            client_id="phone",
+            rate_limiter=limiter,
+        )
+    with pytest.raises(HTTPException) as second:
+        require_bearer_token(
+            auth,
+            authorization="Bearer wrong-token",
+            client_id="phone",
+            rate_limiter=limiter,
+        )
+    with pytest.raises(HTTPException) as limited:
+        require_bearer_token(
+            auth,
+            authorization="Bearer dev-token",
+            client_id="phone",
+            rate_limiter=limiter,
+        )
+
+    assert first.value.status_code == 401
+    assert second.value.status_code == 401
+    assert limited.value.status_code == 429
+    assert first.value.detail == "Authentication failed."
+    assert limited.value.detail == "Authentication failed."
+
+    now = 131.0
+    require_bearer_token(
+        auth,
+        authorization="Bearer dev-token",
+        client_id="phone",
+        rate_limiter=limiter,
+    )

@@ -1,21 +1,84 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
-from dataclasses import dataclass
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from fastapi import Header, HTTPException, status
 
 CONTROL_TOKEN_ENV = "MACHINE_PRESENCE_CONTROL_TOKEN"
 LOCAL_HOST = "127.0.0.1"
+DEFAULT_AUTH_MAX_FAILURES = 5
+DEFAULT_AUTH_FAILURE_WINDOW_SECONDS = 60.0
+DEFAULT_AUTH_LOCKOUT_SECONDS = 60.0
+
+_GENERIC_AUTH_DETAIL = "Authentication failed."
 
 
 @dataclass(frozen=True, slots=True)
 class AuthConfig:
-    token: str | None = None
+    token_hash: str | None = None
+
+    @classmethod
+    def from_token(cls, token: str | None) -> AuthConfig:
+        return cls(token_hash=_hash_token(token) if token else None)
 
     @property
     def enabled(self) -> bool:
-        return self.token is not None
+        return self.token_hash is not None
+
+    def verify(self, token: str) -> bool:
+        if self.token_hash is None:
+            return False
+        return hmac.compare_digest(self.token_hash, _hash_token(token))
+
+
+@dataclass(slots=True)
+class FailedAuthRateLimiter:
+    max_failures: int = DEFAULT_AUTH_MAX_FAILURES
+    window_seconds: float = DEFAULT_AUTH_FAILURE_WINDOW_SECONDS
+    lockout_seconds: float = DEFAULT_AUTH_LOCKOUT_SECONDS
+    clock: Callable[[], float] = time.monotonic
+    _failures: dict[str, list[float]] = field(default_factory=dict)
+    _locked_until: dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.max_failures < 1:
+            raise ValueError("max_failures must be positive")
+        if self.window_seconds <= 0:
+            raise ValueError("window_seconds must be positive")
+        if self.lockout_seconds <= 0:
+            raise ValueError("lockout_seconds must be positive")
+
+    def is_limited(self, key: str) -> bool:
+        now = self._now()
+        locked_until = self._locked_until.get(key)
+        if locked_until is None:
+            return False
+        if locked_until <= now:
+            self._locked_until.pop(key, None)
+            self._failures.pop(key, None)
+            return False
+        return True
+
+    def record_failure(self, key: str) -> None:
+        now = self._now()
+        cutoff = now - self.window_seconds
+        failures = [failure for failure in self._failures.get(key, []) if failure >= cutoff]
+        failures.append(now)
+        if len(failures) >= self.max_failures:
+            self._locked_until[key] = now + self.lockout_seconds
+        self._failures[key] = failures
+
+    def record_success(self, key: str) -> None:
+        self._failures.pop(key, None)
+        self._locked_until.pop(key, None)
+
+    def _now(self) -> float:
+        return float(self.clock())
 
 
 def resolve_control_token(cli_token: str | None) -> str | None:
@@ -37,13 +100,64 @@ def validate_serve_security(host: str, token: str | None) -> None:
 
 def require_bearer_token(
     auth_config: AuthConfig,
+    *,
     authorization: str | None = Header(default=None),
+    client_id: str = "unknown",
+    rate_limiter: FailedAuthRateLimiter | None = None,
 ) -> None:
     if not auth_config.enabled:
         return
-    expected = f"Bearer {auth_config.token}"
-    if authorization != expected:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing or invalid bearer token.",
-        )
+
+    if rate_limiter is not None and rate_limiter.is_limited(client_id):
+        raise _auth_error(status.HTTP_429_TOO_MANY_REQUESTS)
+
+    token = _extract_bearer_token(authorization)
+    if token is None or not auth_config.verify(token):
+        if rate_limiter is not None:
+            rate_limiter.record_failure(client_id)
+        raise _auth_error(status.HTTP_401_UNAUTHORIZED)
+
+    if rate_limiter is not None:
+        rate_limiter.record_success(client_id)
+
+
+def security_status(
+    *,
+    auth_config: AuthConfig,
+    bind_host: str,
+    audit_enabled: bool,
+) -> dict[str, bool | str]:
+    return {
+        "auth_enabled": auth_config.enabled,
+        "bind_host": bind_host,
+        "public_bind": is_public_bind(bind_host),
+        "token_required": bind_host != LOCAL_HOST,
+        "audit_enabled": audit_enabled,
+    }
+
+
+def is_public_bind(host: str) -> bool:
+    normalized = host.strip().lower()
+    if normalized in {LOCAL_HOST, "localhost", "::1", "[::1]"}:
+        return False
+    if normalized.startswith("127."):
+        return False
+    return True
+
+
+def _hash_token(token: str) -> str:
+    return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _extract_bearer_token(authorization: str | None) -> str | None:
+    if authorization is None:
+        return None
+    prefix = "Bearer "
+    if not authorization.startswith(prefix):
+        return None
+    token = authorization[len(prefix) :].strip()
+    return token if token else None
+
+
+def _auth_error(status_code: int) -> HTTPException:
+    return HTTPException(status_code=status_code, detail=_GENERIC_AUTH_DETAIL)

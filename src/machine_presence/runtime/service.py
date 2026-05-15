@@ -61,6 +61,10 @@ class MachinePresenceService:
     def list_machines(self) -> list[MachineEndpoint]:
         return self._machines.list_machines()
 
+    @property
+    def audit_enabled(self) -> bool:
+        return self._audit_sink is not None
+
     def get_machine(self, machine_id: str) -> MachineEndpoint:
         return self._machines.get(machine_id)
 

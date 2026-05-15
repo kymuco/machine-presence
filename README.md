@@ -114,6 +114,9 @@ Authorization: Bearer dev-token
 The server refuses to bind to `0.0.0.0` without a token. You can also provide
 the token through `MACHINE_PRESENCE_CONTROL_TOKEN`.
 The web panel keeps the token only in the current browser tab memory.
+The server keeps only a token hash in memory, rate-limits failed auth attempts,
+and exposes non-secret security state at `/api/security/status`. The web panel
+and CLI show a warning when the server is bound outside `127.0.0.1`.
 
 ## Local Agent Heartbeat
 

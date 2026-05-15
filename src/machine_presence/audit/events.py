@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from machine_presence.core import ActionType, ResultStatus, RiskLevel
+from machine_presence.security import redact_secrets
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,10 @@ class AuditEvent:
         object.__setattr__(self, "action_type", _coerce_enum(self.action_type, ActionType))
         object.__setattr__(self, "risk_level", _coerce_enum(self.risk_level, RiskLevel))
         object.__setattr__(self, "result_status", _coerce_enum(self.result_status, ResultStatus))
+        object.__setattr__(self, "requested_by", redact_secrets(self.requested_by) or "")
+        object.__setattr__(self, "summary", redact_secrets(self.summary) or "")
+        object.__setattr__(self, "adapter_kind", redact_secrets(self.adapter_kind))
+        object.__setattr__(self, "message", redact_secrets(self.message))
 
         if self.timestamp.tzinfo is None:
             object.__setattr__(self, "timestamp", self.timestamp.replace(tzinfo=UTC))

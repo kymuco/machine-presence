@@ -97,3 +97,31 @@ status вместо тихого игнорирования.
 Для production-grade удаленного управления позже нужны TLS, user management,
 role-based access, token rotation, network policy и hardening конкретных
 hardware adapters.
+
+## Дополнительное усиление mobile UI
+
+В текущем MVP control token используется без OAuth, user accounts, cloud auth и database auth. При этом сервер хранит в памяти только hash token, а не raw token. Проверка bearer token выполняется сравнением hash.
+
+Публичный endpoint без секретов:
+
+```text
+GET /api/security/status
+```
+
+Он возвращает:
+
+- `auth_enabled`;
+- `bind_host`;
+- `public_bind`;
+- `token_required`;
+- `audit_enabled`.
+
+Mobile web UI показывает security status и warning banner, если server запущен вне `127.0.0.1`, например на `0.0.0.0`. CLI также печатает warning при таком запуске:
+
+```powershell
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+```
+
+Failed auth attempts ограничиваются in-memory rate limit. Ответы на auth failures намеренно общие и не раскрывают, отсутствует token или он неверный.
+
+Audit events проходят redaction для распространённых секретов: bearer token, `token=...`, `access_token=...`, `api_key=...`, `secret=...`, `password=...`.

@@ -39,6 +39,18 @@ def test_in_memory_audit_sink_stores_events() -> None:
     assert sink.read_recent(limit=0) == []
 
 
+def test_audit_event_redacts_secret_values() -> None:
+    event = _event(
+        machine_id="home_pc",
+        summary="Open https://example.invalid/?token=secret-token&x=1 with Bearer raw-token",
+    )
+
+    assert "secret-token" not in event.summary
+    assert "raw-token" not in event.summary
+    assert "token=<redacted>" in event.summary
+    assert "Bearer <redacted>" in event.summary
+
+
 def _event(machine_id: str, summary: str) -> AuditEvent:
     return AuditEvent(
         machine_id=machine_id,

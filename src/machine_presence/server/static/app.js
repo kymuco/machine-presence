@@ -11,6 +11,9 @@
     refreshAllButton: document.querySelector("#refreshAllButton"),
     refreshAuditButton: document.querySelector("#refreshAuditButton"),
     resultBox: document.querySelector("#resultBox"),
+    securityBanner: document.querySelector("#securityBanner"),
+    securityDetails: document.querySelector("#securityDetails"),
+    securitySummary: document.querySelector("#securitySummary"),
     tokenInput: document.querySelector("#tokenInput"),
     applyTokenButton: document.querySelector("#applyTokenButton"),
     template: document.querySelector("#machineCardTemplate"),
@@ -58,6 +61,7 @@
   async function loadAll() {
     clearError();
     try {
+      await loadSecurityStatus();
       const machines = await apiRequest("/api/machines");
       renderMachines(machines);
       await Promise.all([
@@ -70,12 +74,44 @@
     }
   }
 
+  async function loadSecurityStatus() {
+    const status = await apiRequest("/api/security/status", { omitAuth: true });
+    renderSecurityStatus(status);
+  }
+
   async function loadAudit() {
     try {
       const events = await apiRequest("/api/audit?limit=10");
       renderAudit(events);
     } catch (error) {
       showError(error.message);
+    }
+  }
+
+  function renderSecurityStatus(status) {
+    const authText = status.auth_enabled ? "token auth enabled" : "token auth disabled";
+    const bindText = `${status.bind_host}${status.public_bind ? " public bind" : " local bind"}`;
+    const auditText = status.audit_enabled ? "audit enabled" : "audit disabled";
+
+    elements.securitySummary.textContent = `${bindText} · ${authText} · ${auditText}`;
+    renderChips(
+      elements.securityDetails,
+      [
+        `bind=${status.bind_host}`,
+        `auth=${status.auth_enabled ? "enabled" : "disabled"}`,
+        `token_required=${status.token_required ? "yes" : "no"}`,
+        `audit=${status.audit_enabled ? "enabled" : "disabled"}`,
+      ],
+      "security-chip"
+    );
+
+    if (status.public_bind || status.bind_host === "0.0.0.0") {
+      elements.securityBanner.textContent =
+        "Security warning: server is reachable beyond 127.0.0.1. Use a control token and a private network such as Tailscale; do not expose this port directly to the internet.";
+      elements.securityBanner.classList.remove("hidden");
+    } else {
+      elements.securityBanner.textContent = "";
+      elements.securityBanner.classList.add("hidden");
     }
   }
 
@@ -226,6 +262,9 @@
     const headers = { Accept: "application/json" };
     if (controlToken) {
       headers.Authorization = `Bearer ${controlToken}`;
+    }
+    if (options.omitAuth) {
+      delete headers.Authorization;
     }
     if (options.body !== undefined) {
       headers["Content-Type"] = "application/json";

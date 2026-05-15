@@ -26,6 +26,7 @@ from machine_presence.runtime import (
     MachinePresenceService,
 )
 from machine_presence.server import create_app
+from machine_presence.server.auth import FailedAuthRateLimiter
 
 
 def test_health_endpoint_is_public_even_when_token_is_configured() -> None:
@@ -37,6 +38,21 @@ def test_health_endpoint_is_public_even_when_token_is_configured() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_security_status_endpoint_is_public_and_reports_open_bind() -> None:
+    client = TestClient(create_app(_service(), token="dev-token", bind_host="0.0.0.0"))
+
+    response = client.get("/api/security/status")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "auth_enabled": True,
+        "bind_host": "0.0.0.0",
+        "public_bind": True,
+        "token_required": True,
+        "audit_enabled": True,
+    }
+
+
 def test_protected_endpoints_require_bearer_token_when_configured() -> None:
     client = TestClient(create_app(_service(), token="dev-token"))
 
@@ -46,6 +62,37 @@ def test_protected_endpoints_require_bearer_token_when_configured() -> None:
     assert unauthorized.status_code == 401
     assert authorized.status_code == 200
     assert authorized.json()[0]["id"] == "home_pc"
+
+
+def test_failed_auth_attempts_are_rate_limited() -> None:
+    now = 100.0
+
+    def clock() -> float:
+        return now
+
+    limiter = FailedAuthRateLimiter(
+        max_failures=2,
+        window_seconds=60,
+        lockout_seconds=30,
+        clock=clock,
+    )
+    client = TestClient(
+        create_app(_service(), token="dev-token", auth_rate_limiter=limiter)
+    )
+
+    first = client.get("/api/machines", headers={"Authorization": "Bearer wrong"})
+    second = client.get("/api/machines", headers={"Authorization": "Bearer wrong"})
+    limited = client.get("/api/machines", headers=_auth())
+
+    assert first.status_code == 401
+    assert second.status_code == 401
+    assert limited.status_code == 429
+    assert first.json() == {"detail": "Authentication failed."}
+    assert limited.json() == {"detail": "Authentication failed."}
+
+    now = 131.0
+    recovered = client.get("/api/machines", headers=_auth())
+    assert recovered.status_code == 200
 
 
 def test_agent_heartbeat_endpoint_uses_auth_and_returns_status(tmp_path) -> None:

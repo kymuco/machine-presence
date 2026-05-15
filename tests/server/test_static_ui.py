@@ -18,6 +18,7 @@ def test_root_serves_mobile_web_panel() -> None:
     assert "Machine Control" in response.text
     assert "/static/app.js" in response.text
     assert 'id="tokenInput"' in response.text
+    assert 'id="securityBanner"' in response.text
 
 
 def test_static_assets_are_served() -> None:
@@ -28,11 +29,13 @@ def test_static_assets_are_served() -> None:
 
     assert script.status_code == 200
     assert "window.confirm" in script.text
+    assert "/api/security/status" in script.text
     assert "/sessions" in script.text
     assert "localStorage" not in script.text
     assert styles.status_code == 200
     assert "@media (max-width: 560px)" in styles.text
     assert "session-buttons" in styles.text
+    assert "security-banner" in styles.text
 
 
 def _service() -> MachinePresenceService:
