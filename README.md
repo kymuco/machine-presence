@@ -248,13 +248,18 @@ missing or very old marker reports `offline`.
 
 ## Autostart Helper
 
-Machine Presence SDK can render manual autostart files for Windows Scheduled
-Tasks and Linux systemd user services. The helper only prints scripts or unit
-files; it does not install, enable, or start anything by itself.
+Machine Presence SDK can render and safely install autostart entries for
+Windows Scheduled Tasks and Linux systemd user services.
 
-```powershell
-machine_presence autostart render-windows --config examples/current_pc.toml --port 8765
-machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765
+Install/uninstall helpers are dry-run by default and change the system only
+when `--confirm` is passed. Use `--token-file` for persistent phone access so
+the raw token is not stored in the generated autostart entry.
+
+```bash
+machine_presence autostart status
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt --confirm
+machine_presence autostart install-systemd --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 ## Python
@@ -290,6 +295,9 @@ machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5
 machine_presence agent-status
+machine_presence autostart status
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart install-systemd --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
 machine_presence autostart render-windows --config examples/current_pc.toml --port 8765
 machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765
 machine_presence serve --config examples/machine_presence.toml

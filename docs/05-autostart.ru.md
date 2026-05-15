@@ -1,96 +1,124 @@
 # Автозапуск Machine Presence SDK
 
-Machine Presence SDK умеет генерировать файлы для ручной настройки автозапуска.
-Команды из этого раздела только печатают готовый PowerShell script или systemd
-unit file. Они не создают Scheduled Task, не вызывают `systemctl`, не включают
-сервис и не меняют систему автоматически.
+Machine Presence SDK умеет подготовить автозапуск локального HTTP server после
+входа пользователя в систему. Это нужно для сценария, где ПК перезагрузился, а
+доступ с телефона всё равно должен восстановиться без ручного запуска terminal.
+
+Важно: команды `install-*` и `uninstall-*` по умолчанию работают в dry-run
+режиме. Они только печатают script/commands и не меняют систему. Реальное
+изменение происходит только с явным `--confirm`.
+
+Перед автозапуском сначала проверьте обычный ручной запуск:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Если ручной запуск не работает, автозапуск только закрепит неправильную
+конфигурацию.
+
+## Проверить статус
+
+Автоматический выбор backend:
+
+```bash
+machine_presence autostart status
+```
+
+Проверка с ожидаемой командой server:
+
+```bash
+machine_presence autostart status --platform windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Явно для Windows:
+
+```bash
+machine_presence autostart status --platform windows
+```
+
+Явно для Linux systemd user service:
+
+```bash
+machine_presence autostart status --platform systemd
+```
 
 ## Windows Scheduled Task
 
-Сгенерируйте PowerShell script:
+Dry-run install:
 
-```powershell
-machine_presence autostart render-windows --config examples/current_pc.toml --port 8765 > install-machine-presence-task.ps1
+```bash
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Скрипт будет запускать:
+Команда напечатает PowerShell script и не создаст Scheduled Task.
 
-```powershell
-machine_presence serve --config <absolute-config-path> --host 127.0.0.1 --port 8765
+Реальная установка:
+
+```bash
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt --confirm
 ```
 
-Проверьте содержимое файла `install-machine-presence-task.ps1`. Если всё верно,
-запустите его вручную в PowerShell:
+Удаление тоже dry-run по умолчанию:
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\install-machine-presence-task.ps1
+```bash
+machine_presence autostart uninstall-windows
 ```
 
-Проверить задачу можно в Task Scheduler. Удалить её можно вручную через UI или
-командой:
+Реальное удаление:
 
-```powershell
-Unregister-ScheduledTask -TaskName "Machine Presence SDK" -Confirm:$false
+```bash
+machine_presence autostart uninstall-windows --confirm
 ```
+
+Удаляется только task с именем `Machine Presence SDK`, если вы не указали другое
+имя через `--task-name`.
 
 ## Linux systemd user service
 
-Сгенерируйте user service:
+Dry-run install:
 
 ```bash
-machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765 > machine-presence.service
+machine_presence autostart install-systemd --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Установите его вручную:
+Команда напечатает unit file и команды `systemctl --user`, но не запишет файл и
+не вызовет `systemctl`.
+
+Реальная установка:
 
 ```bash
-mkdir -p ~/.config/systemd/user
-cp machine-presence.service ~/.config/systemd/user/machine-presence.service
-systemctl --user daemon-reload
-systemctl --user enable --now machine-presence.service
+machine_presence autostart install-systemd --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt --confirm
 ```
 
-Проверить статус:
+Реальное удаление:
 
 ```bash
-systemctl --user status machine-presence.service
-machine_presence agent-status
+machine_presence autostart uninstall-systemd --confirm
 ```
 
-Остановить и отключить:
+Используется user service `machine-presence.service`. Он не требует root, если
+пользовательский systemd доступен.
+
+## Render-only команды
+
+Render-only команды остаются доступны, если нужно вручную сохранить script/unit:
 
 ```bash
-systemctl --user disable --now machine-presence.service
+machine_presence autostart render-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart render-systemd --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-## Host и token
+## Безопасность
 
-По умолчанию автозапуск генерируется для `127.0.0.1:8765`. Это безопасный режим
-для локальной машины.
-
-Если нужен доступ с телефона через LAN или Tailscale, можно явно указать host:
-
-```powershell
-machine_presence autostart render-windows --config examples/current_pc.toml --host 0.0.0.0 --port 8765
-```
-
-```bash
-machine_presence autostart render-systemd --config examples/current_pc.toml --host 0.0.0.0 --port 8765
-```
-
-Для host `0.0.0.0` runtime server требует control token. В MVP helper не
-встраивает token в сгенерированный файл автоматически. Настройте
-`MACHINE_PRESENCE_CONTROL_TOKEN` отдельно в окружении пользователя или добавьте
-его в service/task после ручной проверки файла.
-
-Не пробрасывайте порт Machine Presence SDK напрямую в интернет. Для удалённого
-доступа позже предпочтительнее Tailscale или другой приватный защищённый канал.
-
-## Что helper не делает
-
-- Не устанавливает автозапуск сам.
-- Не запрашивает права администратора.
-- Не меняет firewall.
-- Не настраивает Tailscale.
-- Не запускает реальные power/shutdown/reboot действия.
+- Не используйте `dev-token` для постоянного автозапуска.
+- Не храните raw token в `machine_presence.toml`.
+- Предпочитайте `--token-file .machine_presence/control-token.txt`.
+- Для доступа с телефона через Tailscale лучше bind на конкретный Tailscale IP,
+  а не `0.0.0.0`.
+- Не пробрасывайте порт Machine Presence напрямую в интернет.
+- Autostart helper не настраивает firewall, Tailscale, Chrome Remote Desktop,
+  RustDesk и реальные power/shutdown/reboot действия.

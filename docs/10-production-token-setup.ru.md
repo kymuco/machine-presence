@@ -48,11 +48,12 @@ machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.1
 Autostart helper может включить token file в сгенерированный script/unit:
 
 ```bash
-machine_presence autostart render-windows --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
-machine_presence autostart render-systemd --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart install-systemd --config examples/current_pc_mobile.toml --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Helper только печатает готовый файл/скрипт. Он не устанавливает автозапуск сам.
+Без `--confirm` эти команды работают в dry-run режиме и только печатают
+script/commands. Реальная установка автозапуска требует явного `--confirm`.
 
 ## Security checklist
 

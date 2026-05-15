@@ -8,9 +8,17 @@ from machine_presence import __version__
 from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
 from machine_presence.autostart import (
+    DEFAULT_SYSTEMD_SERVICE_NAME,
+    DEFAULT_WINDOWS_TASK_NAME,
+    AutostartOperationResult,
     AutostartSpec,
+    autostart_status,
+    install_systemd_autostart,
+    install_windows_autostart,
     render_systemd_user_service,
     render_windows_autostart,
+    uninstall_systemd_autostart,
+    uninstall_windows_autostart,
 )
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
@@ -236,6 +244,114 @@ def build_parser() -> argparse.ArgumentParser:
         help="Render a systemd user service file.",
     )
     _add_autostart_render_args(systemd_parser)
+
+    status_parser = autostart_subparsers.add_parser(
+        "status",
+        help="Check whether Machine Presence autostart appears installed.",
+    )
+    status_parser.add_argument(
+        "--platform",
+        choices=["auto", "windows", "systemd"],
+        default="auto",
+        help="Autostart backend to inspect.",
+    )
+    status_parser.add_argument(
+        "--task-name",
+        default=DEFAULT_WINDOWS_TASK_NAME,
+        help="Windows Scheduled Task name.",
+    )
+    status_parser.add_argument(
+        "--service-name",
+        default=DEFAULT_SYSTEMD_SERVICE_NAME,
+        help="systemd user service file name.",
+    )
+    status_parser.add_argument(
+        "--config",
+        dest="autostart_config",
+        help="Optional expected machine_presence.toml path.",
+    )
+    status_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Expected host passed to machine_presence serve.",
+    )
+    status_parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Expected port passed to machine_presence serve.",
+    )
+    status_parser.add_argument(
+        "--executable",
+        default="machine_presence",
+        help="Expected executable used by the autostart entry.",
+    )
+    status_parser.add_argument(
+        "--token-file",
+        help="Expected token file passed to machine_presence serve.",
+    )
+
+    install_windows_parser = autostart_subparsers.add_parser(
+        "install-windows",
+        help="Install Windows Scheduled Task, or print dry-run script without --confirm.",
+    )
+    _add_autostart_render_args(install_windows_parser)
+    install_windows_parser.add_argument(
+        "--task-name",
+        default=DEFAULT_WINDOWS_TASK_NAME,
+        help="Scheduled Task name.",
+    )
+    install_windows_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Actually register the Scheduled Task.",
+    )
+
+    uninstall_windows_parser = autostart_subparsers.add_parser(
+        "uninstall-windows",
+        help="Remove Windows Scheduled Task, or print dry-run script without --confirm.",
+    )
+    uninstall_windows_parser.add_argument(
+        "--task-name",
+        default=DEFAULT_WINDOWS_TASK_NAME,
+        help="Scheduled Task name.",
+    )
+    uninstall_windows_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Actually remove the Scheduled Task.",
+    )
+
+    install_systemd_parser = autostart_subparsers.add_parser(
+        "install-systemd",
+        help="Install systemd user service, or print dry-run commands without --confirm.",
+    )
+    _add_autostart_render_args(install_systemd_parser)
+    install_systemd_parser.add_argument(
+        "--service-name",
+        default=DEFAULT_SYSTEMD_SERVICE_NAME,
+        help="systemd user service file name.",
+    )
+    install_systemd_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Actually write, enable, and start the user service.",
+    )
+
+    uninstall_systemd_parser = autostart_subparsers.add_parser(
+        "uninstall-systemd",
+        help="Remove systemd user service, or print dry-run commands without --confirm.",
+    )
+    uninstall_systemd_parser.add_argument(
+        "--service-name",
+        default=DEFAULT_SYSTEMD_SERVICE_NAME,
+        help="systemd user service file name.",
+    )
+    uninstall_systemd_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Actually disable and remove the user service.",
+    )
 
     serve_parser = subparsers.add_parser("serve", help="Run the Machine Presence HTTP API.")
     serve_parser.add_argument(
@@ -552,25 +668,104 @@ def _agent_status(args: argparse.Namespace) -> int:
 
 def _render_autostart(args: argparse.Namespace) -> int:
     try:
-        spec = AutostartSpec(
-            config_path=args.autostart_config,
-            host=args.host,
-            port=args.port,
-            executable=args.executable,
-            token_file_path=args.token_file,
-        )
         if args.autostart_command == "render-windows":
+            spec = _autostart_spec_from_args(args)
             output = render_windows_autostart(spec, task_name=args.task_name)
+            print(output, end="")
+            return 0
         elif args.autostart_command == "render-systemd":
+            spec = _autostart_spec_from_args(args)
             output = render_systemd_user_service(spec)
+            print(output, end="")
+            return 0
+        elif args.autostart_command == "status":
+            result = autostart_status(
+                platform_name=args.platform,
+                task_name=args.task_name,
+                service_name=args.service_name,
+            )
+            if args.autostart_config:
+                result = _with_expected_autostart_command(
+                    result,
+                    _autostart_spec_from_args(args),
+                )
+        elif args.autostart_command == "install-windows":
+            result = install_windows_autostart(
+                _autostart_spec_from_args(args),
+                task_name=args.task_name,
+                confirm=args.confirm,
+            )
+        elif args.autostart_command == "uninstall-windows":
+            result = uninstall_windows_autostart(
+                task_name=args.task_name,
+                confirm=args.confirm,
+            )
+        elif args.autostart_command == "install-systemd":
+            result = install_systemd_autostart(
+                _autostart_spec_from_args(args),
+                service_name=args.service_name,
+                confirm=args.confirm,
+            )
+        elif args.autostart_command == "uninstall-systemd":
+            result = uninstall_systemd_autostart(
+                service_name=args.service_name,
+                confirm=args.confirm,
+            )
         else:
             raise ValueError(f"Unknown autostart command: {args.autostart_command}")
     except ValueError as exc:
         _print_error(exc)
         return 2
 
-    print(output, end="")
-    return 0
+    _print_autostart_result(result)
+    return 2 if result.status in {"failed", "unsupported"} else 0
+
+
+def _autostart_spec_from_args(args: argparse.Namespace) -> AutostartSpec:
+    return AutostartSpec(
+        config_path=args.autostart_config,
+        host=args.host,
+        port=args.port,
+        executable=args.executable,
+        token_file_path=args.token_file,
+    )
+
+
+def _with_expected_autostart_command(
+    result: AutostartOperationResult,
+    spec: AutostartSpec,
+) -> AutostartOperationResult:
+    output = "\n".join(
+        item
+        for item in (
+            result.output,
+            "Expected serve command:",
+            _display_command([spec.executable, *spec.command_args()]),
+        )
+        if item
+    )
+    return AutostartOperationResult(
+        changed=result.changed,
+        status=result.status,
+        summary=result.summary,
+        output=output,
+    )
+
+
+def _display_command(args: list[str]) -> str:
+    return " ".join(_display_arg(arg) for arg in args)
+
+
+def _display_arg(arg: str) -> str:
+    if arg and not any(char.isspace() or char == '"' for char in arg):
+        return arg
+    return '"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _print_autostart_result(result: AutostartOperationResult) -> None:
+    print(f"{result.status}\tautostart\t{result.summary}")
+    if result.output:
+        print(result.output)
 
 
 def _serve(args: argparse.Namespace, config_path: str) -> int:
