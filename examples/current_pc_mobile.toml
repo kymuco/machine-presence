@@ -1,0 +1,66 @@
+[audit]
+path = ".machine_presence/current_pc_mobile-audit.jsonl"
+
+[machines.current_pc]
+name = "Current PC"
+tags = ["local", "mobile-demo", "software"]
+capabilities = ["health_probe", "remote_session", "audit_log"]
+
+[machines.current_pc.metadata]
+description = "Production-like mobile demo for the PC running Machine Presence SDK."
+safe_default = "No real power, shutdown, reboot, KVM, or HID adapter is enabled."
+
+[machines.current_pc.adapters.health]
+kind = "local"
+
+[machines.current_pc.adapters.remote]
+kind = "local_configured"
+url = "http://replace-with-pc-local-or-tailscale-ip:8765"
+
+[machines.current_pc.remote_profiles.web_ui]
+type = "url"
+label = "Machine Presence Web UI"
+url = "http://replace-with-pc-local-or-tailscale-ip:8765"
+
+[machines.current_pc.remote_profiles.remote_desktop_note]
+type = "instruction"
+label = "Remote desktop setup note"
+instruction = "Replace this profile with RustDesk, RDP, VNC, or SSH details for your own machine."
+
+# Optional read-only Tailscale status. Uncomment and replace the name after
+# Tailscale is installed and the machine name is known.
+#
+# [machines.current_pc.adapters.tailscale]
+# kind = "tailscale_status"
+# tailscale_name = "replace-with-current-pc-tailscale-name"
+
+# Optional safe mock power adapter for UI testing only. If you enable it, also
+# add "power_control" to machines.current_pc.capabilities above.
+#
+# [machines.current_pc.adapters.power]
+# kind = "mock"
+# initial_state = "os_online"
+
+# Optional Wake-on-LAN adapter. This sends real UDP magic packets after
+# confirmation. If you enable it, also add "power_control" to capabilities.
+#
+# [machines.current_pc.adapters.power]
+# kind = "wake_on_lan"
+# mac = "AA:BB:CC:DD:EE:FF"
+# broadcast = "255.255.255.255"
+# port = 9
+
+# Optional HTTP power relay adapter. Keep the relay private and put the token
+# only in the environment variable named by token_env.
+#
+# [machines.current_pc.adapters.power]
+# kind = "http_power"
+# base_url = "http://192.168.1.50"
+# token_env = "HOME_PC_POWER_TOKEN"
+# timeout_seconds = 5.0
+#
+# [machines.current_pc.adapters.power.routes]
+# power_on = "/power/on"
+# power_off = "/power/off"
+# reboot = "/power/reboot"
+# status = "/power/status"

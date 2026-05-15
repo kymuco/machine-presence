@@ -19,6 +19,7 @@ Russian MVP documentation:
 - [Security model](docs/03-security-model.ru.md)
 - [Adapter roadmap](docs/04-adapter-roadmap.ru.md)
 - [Autostart helper](docs/05-autostart.ru.md)
+- [Current PC mobile demo](docs/06-current-pc-mobile-demo.ru.md)
 - [Wake-on-LAN adapter](docs/06-wake-on-lan.ru.md)
 - [Generic HTTP power adapter](docs/07-http-power-adapter.ru.md)
 - [Network health probes](docs/08-network-probes.ru.md)
@@ -60,6 +61,15 @@ such as a RustDesk URL:
 machine_presence --config examples/current_pc.toml status current_pc
 machine_presence --config examples/current_pc.toml probe current_pc
 machine_presence --config examples/current_pc.toml open current_pc
+```
+
+`examples/current_pc_mobile.toml` is the recommended production-like starting
+point for opening the SDK web panel from a phone. It enables only local software
+health, remote session placeholders, and audit logging by default; real power
+adapters are left as commented examples.
+
+```powershell
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
 
 ## Tailscale Status Adapter

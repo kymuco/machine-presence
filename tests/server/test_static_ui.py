@@ -31,6 +31,7 @@ def test_static_assets_are_served() -> None:
     assert "window.confirm" in script.text
     assert "/api/security/status" in script.text
     assert "/api/actions/pending" in script.text
+    assert "/tailscale-status" in script.text
     assert "confirmPendingAction" in script.text
     assert "denyPendingAction" in script.text
     assert "/sessions" in script.text

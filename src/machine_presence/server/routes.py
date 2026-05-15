@@ -64,6 +64,13 @@ def register_routes(app: FastAPI) -> None:
     def probe(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).probe(machine_id))
 
+    @app.post(
+        "/api/machines/{machine_id}/tailscale-status",
+        dependencies=[Depends(_auth_dependency)],
+    )
+    def tailscale_status(machine_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).tailscale_status(machine_id))
+
     @app.post("/api/machines/{machine_id}/power-on", dependencies=[Depends(_auth_dependency)])
     def power_on(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).power_on(machine_id))

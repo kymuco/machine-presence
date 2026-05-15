@@ -165,12 +165,15 @@ def test_machine_status_probe_remote_and_screenshot_endpoints() -> None:
 
     status_response = client.get("/api/machines/home_pc/status", headers=_auth())
     probe_response = client.post("/api/machines/home_pc/probe", headers=_auth())
+    tailscale_response = client.post("/api/machines/home_pc/tailscale-status", headers=_auth())
     remote_response = client.post("/api/machines/home_pc/remote-session", headers=_auth())
     screenshot_response = client.post("/api/machines/home_pc/screenshot", headers=_auth())
 
     assert status_response.json()["status"] == "success"
     assert status_response.json()["result"] == {"state": "power_off"}
     assert probe_response.json()["result"] == {"reachable": True, "state": "os_online"}
+    assert tailscale_response.json()["status"] == "unsupported"
+    assert tailscale_response.json()["result"] == {"missing": "tailscale adapter"}
     assert remote_response.json()["result"]["url"].endswith("/home_pc")
     assert screenshot_response.json()["result"]["content"] == "mock-screen:home_pc"
 

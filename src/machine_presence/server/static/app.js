@@ -24,6 +24,10 @@
   const actionMap = {
     status: { method: "GET", path: (id) => `/api/machines/${id}/status` },
     probe: { method: "POST", path: (id) => `/api/machines/${id}/probe` },
+    "tailscale-status": {
+      method: "POST",
+      path: (id) => `/api/machines/${id}/tailscale-status`,
+    },
     "power-on": { method: "POST", path: (id) => `/api/machines/${id}/power-on` },
     "power-off": {
       method: "POST",
