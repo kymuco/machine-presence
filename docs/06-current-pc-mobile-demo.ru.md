@@ -36,6 +36,11 @@ dev-token
 Не пробрасывайте этот порт напрямую в интернет. Для доступа из другого города
 используйте Tailscale/VPN или другой приватный канал.
 
+Если Tailscale GUI не логинится или конкретный overlay-клиент не работает,
+смотрите `docs/09-network-access-troubleshooting.ru.md`. Machine Presence не
+зависит от одного транспорта: можно использовать LAN, Tailscale, ZeroTier,
+WireGuard, Chrome Remote Desktop, RustDesk или приватный tunnel.
+
 ## Что видно в web UI
 
 - Машина `current_pc`.

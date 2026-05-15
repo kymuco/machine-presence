@@ -23,6 +23,7 @@ Russian MVP documentation:
 - [Wake-on-LAN adapter](docs/06-wake-on-lan.ru.md)
 - [Generic HTTP power adapter](docs/07-http-power-adapter.ru.md)
 - [Network health probes](docs/08-network-probes.ru.md)
+- [Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md)
 
 ## MVP Status
 
@@ -71,6 +72,11 @@ adapters are left as commented examples.
 ```powershell
 machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
+
+If a specific overlay network client does not work, Machine Presence can still
+run over another private path such as LAN, Tailscale, ZeroTier, WireGuard,
+Chrome Remote Desktop, RustDesk, or a private tunnel. See
+[Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md).
 
 ## Tailscale Status Adapter
 
