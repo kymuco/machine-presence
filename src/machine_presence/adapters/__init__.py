@@ -22,6 +22,14 @@ from machine_presence.adapters.mock import (
     MockPowerController,
     MockRemoteSessionProvider,
 )
+from machine_presence.adapters.network import (
+    HTTPProbe,
+    HTTPProbeTransport,
+    SocketTCPConnector,
+    TCPConnector,
+    TCPProbe,
+    UrllibHTTPProbeTransport,
+)
 from machine_presence.adapters.registry import AdapterBundle, AdapterConfigError, AdapterRegistry
 from machine_presence.adapters.tailscale import (
     TailscaleCommandResult,
@@ -47,6 +55,8 @@ __all__ = [
     "HttpPowerResponse",
     "HttpPowerRoutes",
     "HttpPowerTransport",
+    "HTTPProbe",
+    "HTTPProbeTransport",
     "KVMController",
     "LocalHealthProbe",
     "LocalRemoteSessionProvider",
@@ -56,10 +66,14 @@ __all__ = [
     "MockRemoteSessionProvider",
     "PowerController",
     "RemoteSessionProvider",
+    "SocketTCPConnector",
     "TailscaleCommandResult",
     "TailscaleCommandRunner",
     "TailscaleStatusAdapter",
     "TailscaleStatusProvider",
+    "TCPConnector",
+    "TCPProbe",
+    "UrllibHTTPProbeTransport",
     "UrllibHttpPowerTransport",
     "UdpWakeOnLanSender",
     "WakeOnLanPowerController",

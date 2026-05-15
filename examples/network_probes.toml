@@ -1,0 +1,24 @@
+[audit]
+path = ".machine_presence/network-probes-audit.jsonl"
+
+[machines.tcp_service]
+name = "TCP Service"
+tags = ["example", "network", "tcp"]
+capabilities = ["health_probe", "audit_log"]
+
+[machines.tcp_service.adapters.health]
+kind = "tcp"
+host = "home-pc.tailnet-name.ts.net"
+port = 8765
+timeout_seconds = 2.0
+
+[machines.http_service]
+name = "HTTP Service"
+tags = ["example", "network", "http"]
+capabilities = ["health_probe", "audit_log"]
+
+[machines.http_service.adapters.health]
+kind = "http"
+url = "http://127.0.0.1:8765/api/health"
+expected_status = 200
+timeout_seconds = 2.0

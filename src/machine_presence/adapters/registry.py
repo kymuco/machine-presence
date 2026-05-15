@@ -22,6 +22,7 @@ from machine_presence.adapters.mock import (
     MockPowerController,
     MockRemoteSessionProvider,
 )
+from machine_presence.adapters.network import HTTPProbe, TCPProbe
 from machine_presence.adapters.tailscale import TailscaleStatusAdapter
 from machine_presence.adapters.wake_on_lan import WakeOnLanPowerController
 
@@ -162,14 +163,70 @@ def _build_http_power_routes(machine_id: str, routes_config: dict[str, Any]) -> 
 def _build_health(machine_id: str, config: Any) -> HealthProbe | None:
     if config is None:
         return None
-    kind = _require_supported_kind(machine_id, "health", config, supported={"mock", "local"})
+    kind = _require_supported_kind(
+        machine_id,
+        "health",
+        config,
+        supported={"http", "local", "mock", "tcp"},
+    )
     if kind == "local":
         return LocalHealthProbe()
+    if kind == "tcp":
+        return _build_tcp_probe(machine_id, config)
+    if kind == "http":
+        return _build_http_probe(machine_id, config)
 
     reachable = config.get("reachable", True)
     if not isinstance(reachable, bool):
         raise AdapterConfigError(f"Machine '{machine_id}': health.reachable must be a boolean")
     return MockHealthProbe(reachable=reachable)
+
+
+def _build_tcp_probe(machine_id: str, config: dict[str, Any]) -> TCPProbe:
+    host = config.get("host")
+    if not isinstance(host, str) or not host.strip():
+        raise AdapterConfigError(f"Machine '{machine_id}': health.host must be a non-empty string")
+    port = config.get("port")
+    if not isinstance(port, int) or isinstance(port, bool):
+        raise AdapterConfigError(f"Machine '{machine_id}': health.port must be an integer")
+    timeout_seconds = _require_timeout_seconds(machine_id, "health", config)
+    try:
+        return TCPProbe(host=host, port=port, timeout_seconds=timeout_seconds)
+    except ValueError as exc:
+        raise AdapterConfigError(f"Machine '{machine_id}': {exc}") from exc
+
+
+def _build_http_probe(machine_id: str, config: dict[str, Any]) -> HTTPProbe:
+    url = config.get("url")
+    if not isinstance(url, str) or not url.strip():
+        raise AdapterConfigError(f"Machine '{machine_id}': health.url must be a non-empty string")
+    expected_status = config.get("expected_status", 200)
+    if not isinstance(expected_status, int) or isinstance(expected_status, bool):
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': health.expected_status must be an integer"
+        )
+    timeout_seconds = _require_timeout_seconds(machine_id, "health", config)
+    try:
+        return HTTPProbe(
+            url=url,
+            expected_status=expected_status,
+            timeout_seconds=timeout_seconds,
+        )
+    except ValueError as exc:
+        raise AdapterConfigError(f"Machine '{machine_id}': {exc}") from exc
+
+
+def _require_timeout_seconds(
+    machine_id: str,
+    section: str,
+    config: dict[str, Any],
+) -> float:
+    timeout_seconds = config.get("timeout_seconds")
+    if not isinstance(timeout_seconds, int | float) or isinstance(timeout_seconds, bool):
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': {section}.timeout_seconds must be a number"
+        )
+    return float(timeout_seconds)
 
 
 def _build_remote(machine_id: str, config: Any) -> RemoteSessionProvider | None:

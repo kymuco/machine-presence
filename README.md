@@ -21,6 +21,7 @@ Russian MVP documentation:
 - [Autostart helper](docs/05-autostart.ru.md)
 - [Wake-on-LAN adapter](docs/06-wake-on-lan.ru.md)
 - [Generic HTTP power adapter](docs/07-http-power-adapter.ru.md)
+- [Network health probes](docs/08-network-probes.ru.md)
 
 ## MVP Status
 
@@ -115,6 +116,22 @@ private boundary.
 $env:HOME_PC_POWER_TOKEN = "dev-token"
 machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/http_power.toml confirm <request_id>
+```
+
+## Network Health Probes
+
+`examples/network_probes.toml` shows TCP and HTTP health probes. TCP probes open
+a socket to `host:port`; HTTP probes call a configured URL and compare the
+status code with `expected_status`. Both require explicit `timeout_seconds` and
+use only Python standard library networking.
+
+Connection refused returns `offline`; timeouts and unexpected HTTP statuses
+return `degraded`. Ping is intentionally deferred because a safe
+cross-platform implementation needs more OS-specific handling.
+
+```powershell
+machine_presence --config examples/network_probes.toml probe tcp_service
+machine_presence --config examples/network_probes.toml probe http_service
 ```
 
 ## Remote Session Profiles
@@ -223,6 +240,7 @@ machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
 machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/http_power.toml power-on http_power_pc
+machine_presence --config examples/network_probes.toml probe tcp_service
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5
