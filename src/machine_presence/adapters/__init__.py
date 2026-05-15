@@ -7,6 +7,14 @@ from machine_presence.adapters.base import (
     RemoteSessionProvider,
     TailscaleStatusProvider,
 )
+from machine_presence.adapters.http_power import (
+    DEFAULT_HTTP_POWER_TIMEOUT_SECONDS,
+    HttpPowerController,
+    HttpPowerResponse,
+    HttpPowerRoutes,
+    HttpPowerTransport,
+    UrllibHttpPowerTransport,
+)
 from machine_presence.adapters.local import LocalHealthProbe, LocalRemoteSessionProvider
 from machine_presence.adapters.mock import (
     MockHealthProbe,
@@ -33,7 +41,12 @@ __all__ = [
     "AdapterBundle",
     "AdapterConfigError",
     "AdapterRegistry",
+    "DEFAULT_HTTP_POWER_TIMEOUT_SECONDS",
     "HealthProbe",
+    "HttpPowerController",
+    "HttpPowerResponse",
+    "HttpPowerRoutes",
+    "HttpPowerTransport",
     "KVMController",
     "LocalHealthProbe",
     "LocalRemoteSessionProvider",
@@ -47,6 +60,7 @@ __all__ = [
     "TailscaleCommandRunner",
     "TailscaleStatusAdapter",
     "TailscaleStatusProvider",
+    "UrllibHttpPowerTransport",
     "UdpWakeOnLanSender",
     "WakeOnLanPowerController",
     "WakeOnLanSender",

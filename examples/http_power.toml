@@ -1,0 +1,26 @@
+[audit]
+path = ".machine_presence/http_power-audit.jsonl"
+
+[machines.http_power_pc]
+name = "HTTP Power PC"
+tags = ["example", "http-power"]
+capabilities = ["power_control", "health_probe", "audit_log"]
+
+[machines.http_power_pc.metadata]
+description = "Example machine controlled by a generic HTTP power relay."
+
+[machines.http_power_pc.adapters.power]
+kind = "http_power"
+base_url = "http://192.168.1.50"
+token_env = "HOME_PC_POWER_TOKEN"
+timeout_seconds = 5.0
+
+[machines.http_power_pc.adapters.power.routes]
+power_on = "/power/on"
+power_off = "/power/off"
+reboot = "/power/reboot"
+status = "/power/status"
+
+[machines.http_power_pc.adapters.health]
+kind = "mock"
+reachable = false

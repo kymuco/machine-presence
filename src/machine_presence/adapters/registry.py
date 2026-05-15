@@ -10,6 +10,11 @@ from machine_presence.adapters.base import (
     RemoteSessionProvider,
     TailscaleStatusProvider,
 )
+from machine_presence.adapters.http_power import (
+    DEFAULT_HTTP_POWER_TIMEOUT_SECONDS,
+    HttpPowerController,
+    HttpPowerRoutes,
+)
 from machine_presence.adapters.local import LocalHealthProbe, LocalRemoteSessionProvider
 from machine_presence.adapters.mock import (
     MockHealthProbe,
@@ -84,8 +89,10 @@ def _build_power(machine_id: str, config: Any) -> PowerController | None:
         machine_id,
         "power",
         config,
-        supported={"mock", "wake_on_lan"},
+        supported={"http_power", "mock", "wake_on_lan"},
     )
+    if kind == "http_power":
+        return _build_http_power(machine_id, config)
     if kind == "wake_on_lan":
         mac = config.get("mac")
         if not isinstance(mac, str) or not mac.strip():
@@ -106,6 +113,50 @@ def _build_power(machine_id: str, config: Any) -> PowerController | None:
             raise AdapterConfigError(f"Machine '{machine_id}': {exc}") from exc
 
     return MockPowerController(initial_state=config.get("initial_state", "power_off"))
+
+
+def _build_http_power(machine_id: str, config: dict[str, Any]) -> HttpPowerController:
+    base_url = config.get("base_url")
+    if not isinstance(base_url, str) or not base_url.strip():
+        raise AdapterConfigError(f"Machine '{machine_id}': power.base_url must be a URL")
+
+    token_env = config.get("token_env")
+    if token_env is not None and (not isinstance(token_env, str) or not token_env.strip()):
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': power.token_env must be a non-empty string"
+        )
+
+    timeout_seconds = config.get("timeout_seconds", DEFAULT_HTTP_POWER_TIMEOUT_SECONDS)
+    if not isinstance(timeout_seconds, int | float) or isinstance(timeout_seconds, bool):
+        raise AdapterConfigError(
+            f"Machine '{machine_id}': power.timeout_seconds must be a number"
+        )
+
+    routes_config = config.get("routes")
+    if not isinstance(routes_config, dict):
+        raise AdapterConfigError(f"Machine '{machine_id}': power.routes must be a TOML table")
+    routes = _build_http_power_routes(machine_id, routes_config)
+    try:
+        return HttpPowerController(
+            base_url=base_url,
+            token_env=token_env,
+            timeout_seconds=float(timeout_seconds),
+            routes=routes,
+        )
+    except ValueError as exc:
+        raise AdapterConfigError(f"Machine '{machine_id}': {exc}") from exc
+
+
+def _build_http_power_routes(machine_id: str, routes_config: dict[str, Any]) -> HttpPowerRoutes:
+    routes: dict[str, str] = {}
+    for route_name in ("power_on", "power_off", "reboot", "status"):
+        route = routes_config.get(route_name)
+        if not isinstance(route, str) or not route.strip():
+            raise AdapterConfigError(
+                f"Machine '{machine_id}': power.routes.{route_name} must be a non-empty string"
+            )
+        routes[route_name] = route
+    return HttpPowerRoutes(**routes)
 
 
 def _build_health(machine_id: str, config: Any) -> HealthProbe | None:

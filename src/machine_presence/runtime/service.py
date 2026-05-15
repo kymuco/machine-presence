@@ -186,7 +186,7 @@ class MachinePresenceService:
                 confirmed=confirmed,
                 adapter_kind=None,
             )
-        if bundle.power_kind == "wake_on_lan":
+        if bundle.power_kind in {"http_power", "wake_on_lan"}:
             if not confirmed:
                 return self._create_action_request(
                     machine=machine,

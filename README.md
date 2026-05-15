@@ -20,6 +20,7 @@ Russian MVP documentation:
 - [Adapter roadmap](docs/04-adapter-roadmap.ru.md)
 - [Autostart helper](docs/05-autostart.ru.md)
 - [Wake-on-LAN adapter](docs/06-wake-on-lan.ru.md)
+- [Generic HTTP power adapter](docs/07-http-power-adapter.ru.md)
 
 ## MVP Status
 
@@ -93,6 +94,27 @@ KVM: it cannot show BIOS, capture HDMI, or send pre-boot keyboard input.
 machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/wake_on_lan.toml confirm <request_id>
 machine_presence --config examples/wake_on_lan.toml power-on wol_pc --confirm
+```
+
+## Generic HTTP Power Adapter
+
+`examples/http_power.toml` shows a generic HTTP power relay configuration. The
+adapter reads a bearer token from an environment variable named by `token_env`;
+the token is not stored in `machine_presence.toml` and is not written to audit
+events. A request timeout is always used.
+
+`status` calls the configured route with `GET`; `power_on`, `power_off`, and
+`reboot` use `POST`. Runtime power actions go through the confirmation workflow
+before the relay is called.
+
+Do not expose an HTTP power relay directly to the internet. Use a trusted local
+network, VPN, or Tailscale-style private route, and keep the relay behind that
+private boundary.
+
+```powershell
+$env:HOME_PC_POWER_TOKEN = "dev-token"
+machine_presence --config examples/http_power.toml power-on http_power_pc
+machine_presence --config examples/http_power.toml confirm <request_id>
 ```
 
 ## Remote Session Profiles
@@ -200,6 +222,7 @@ machine_presence --config examples/machine_presence.toml tailscale-status home_p
 machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
 machine_presence --config examples/wake_on_lan.toml power-on wol_pc
+machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5
