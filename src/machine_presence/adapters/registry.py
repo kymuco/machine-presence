@@ -18,6 +18,7 @@ from machine_presence.adapters.mock import (
     MockRemoteSessionProvider,
 )
 from machine_presence.adapters.tailscale import TailscaleStatusAdapter
+from machine_presence.adapters.wake_on_lan import WakeOnLanPowerController
 
 
 class AdapterConfigError(ValueError):
@@ -79,7 +80,31 @@ def _build_bundle(machine_id: str, config: dict[str, Any]) -> AdapterBundle:
 def _build_power(machine_id: str, config: Any) -> PowerController | None:
     if config is None:
         return None
-    _require_kind(machine_id, "power", config, expected="mock")
+    kind = _require_supported_kind(
+        machine_id,
+        "power",
+        config,
+        supported={"mock", "wake_on_lan"},
+    )
+    if kind == "wake_on_lan":
+        mac = config.get("mac")
+        if not isinstance(mac, str) or not mac.strip():
+            raise AdapterConfigError(
+                f"Machine '{machine_id}': power.mac must be a non-empty string"
+            )
+        broadcast = config.get("broadcast", "255.255.255.255")
+        if not isinstance(broadcast, str) or not broadcast.strip():
+            raise AdapterConfigError(
+                f"Machine '{machine_id}': power.broadcast must be a non-empty string"
+            )
+        port = config.get("port", 9)
+        if not isinstance(port, int) or isinstance(port, bool):
+            raise AdapterConfigError(f"Machine '{machine_id}': power.port must be an integer")
+        try:
+            return WakeOnLanPowerController(mac=mac, broadcast=broadcast, port=port)
+        except ValueError as exc:
+            raise AdapterConfigError(f"Machine '{machine_id}': {exc}") from exc
+
     return MockPowerController(initial_state=config.get("initial_state", "power_off"))
 
 

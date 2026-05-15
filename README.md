@@ -19,6 +19,7 @@ Russian MVP documentation:
 - [Security model](docs/03-security-model.ru.md)
 - [Adapter roadmap](docs/04-adapter-roadmap.ru.md)
 - [Autostart helper](docs/05-autostart.ru.md)
+- [Wake-on-LAN adapter](docs/06-wake-on-lan.ru.md)
 
 ## MVP Status
 
@@ -72,6 +73,26 @@ instead of raising a traceback.
 ```powershell
 machine_presence --config examples/current_pc.toml tailscale-status current_pc
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
+```
+
+## Wake-on-LAN Adapter
+
+`examples/wake_on_lan.toml` shows a safe Wake-on-LAN power adapter
+configuration. `power_on` sends a UDP magic packet only after explicit
+confirmation. `power_off` and `reboot` are unsupported because WoL cannot shut
+down or restart a machine. WoL also cannot report power status; use a health
+probe, Tailscale status, or a remote session profile after sending the packet.
+
+Wake-on-LAN must be enabled in BIOS/UEFI and network adapter settings. It may
+still fail depending on power state, router behavior, Wi-Fi/Ethernet support,
+and OS driver settings. Across another city or country, WoL usually requires a
+VPN, router relay, or another device already inside the LAN. It does not replace
+KVM: it cannot show BIOS, capture HDMI, or send pre-boot keyboard input.
+
+```powershell
+machine_presence --config examples/wake_on_lan.toml power-on wol_pc
+machine_presence --config examples/wake_on_lan.toml confirm <request_id>
+machine_presence --config examples/wake_on_lan.toml power-on wol_pc --confirm
 ```
 
 ## Remote Session Profiles
@@ -178,6 +199,7 @@ machine_presence --config examples/machine_presence.toml status home_pc
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
 machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
+machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5

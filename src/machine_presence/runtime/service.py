@@ -115,6 +115,16 @@ class MachinePresenceService:
                 confirmed=False,
                 adapter_kind=None,
             )
+        if (
+            bundle.power_kind == "wake_on_lan"
+            and machine.capabilities.health_probe
+            and bundle.health is not None
+        ):
+            return self._record_action(
+                _status_from_probe(machine, bundle.health.probe(machine)),
+                confirmed=False,
+                adapter_kind=bundle.health_kind,
+            )
         return self._record_action(
             bundle.power.status(machine),
             confirmed=False,
@@ -161,24 +171,37 @@ class MachinePresenceService:
             adapter_kind=bundle.tailscale_kind,
         )
 
-    def power_on(self, machine_id: str) -> MachineAction:
+    def power_on(self, machine_id: str, *, confirmed: bool = False) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.power_control:
             return self._record_action(
                 _unsupported(machine, ActionType.POWER_ON, "power_control"),
-                confirmed=False,
+                confirmed=confirmed,
                 adapter_kind=None,
             )
         bundle = self._adapters.for_machine(machine_id)
         if bundle.power is None:
             return self._record_action(
                 _unsupported(machine, ActionType.POWER_ON, "power adapter"),
-                confirmed=False,
+                confirmed=confirmed,
                 adapter_kind=None,
+            )
+        if bundle.power_kind == "wake_on_lan":
+            if not confirmed:
+                return self._create_action_request(
+                    machine=machine,
+                    action_type=ActionType.POWER_ON,
+                    adapter_kind=bundle.power_kind,
+                    payload={},
+                )
+            return self._execute_power_action(
+                machine_id,
+                ActionType.POWER_ON,
+                request_id=None,
             )
         return self._record_action(
             bundle.power.power_on(machine),
-            confirmed=False,
+            confirmed=confirmed,
             adapter_kind=bundle.power_kind,
         )
 
@@ -206,7 +229,13 @@ class MachinePresenceService:
         if request.status is not ActionRequestStatus.PENDING_CONFIRMATION:
             return self._request_not_pending_action(request)
 
-        if request.action_type is ActionType.POWER_OFF:
+        if request.action_type is ActionType.POWER_ON:
+            action = self._execute_power_action(
+                request.machine_id,
+                ActionType.POWER_ON,
+                request_id=request.request_id,
+            )
+        elif request.action_type is ActionType.POWER_OFF:
             action = self._execute_power_action(
                 request.machine_id,
                 ActionType.POWER_OFF,
@@ -302,6 +331,21 @@ class MachinePresenceService:
                 adapter_kind=None,
                 request_id=None,
             )
+        if bundle.power_kind == "wake_on_lan" and action_type in {
+            ActionType.POWER_OFF,
+            ActionType.REBOOT,
+        }:
+            action = (
+                bundle.power.power_off(machine, confirmed=True)
+                if action_type is ActionType.POWER_OFF
+                else bundle.power.reboot(machine, confirmed=True)
+            )
+            return self._record_action(
+                action,
+                confirmed=False,
+                adapter_kind=bundle.power_kind,
+                request_id=None,
+            )
         return self._create_action_request(
             machine=machine,
             action_type=action_type,
@@ -316,14 +360,17 @@ class MachinePresenceService:
         *,
         request_id: str | None,
     ) -> MachineAction:
+        def execute(bundle: AdapterBundle, machine: MachineEndpoint) -> MachineAction:
+            if action_type is ActionType.POWER_ON:
+                return bundle.power.power_on(machine)
+            if action_type is ActionType.POWER_OFF:
+                return bundle.power.power_off(machine, confirmed=True)
+            return bundle.power.reboot(machine, confirmed=True)
+
         return self._confirmed_power_action(
             machine_id,
             action_type,
-            lambda bundle, machine: (
-                bundle.power.power_off(machine, confirmed=True)
-                if action_type is ActionType.POWER_OFF
-                else bundle.power.reboot(machine, confirmed=True)
-            ),
+            execute,
             confirmed=True,
             request_id=request_id,
         )

@@ -1,0 +1,20 @@
+[audit]
+path = ".machine_presence/wake_on_lan-audit.jsonl"
+
+[machines.wol_pc]
+name = "Wake-on-LAN PC"
+tags = ["example", "wake-on-lan"]
+capabilities = ["power_control", "health_probe", "audit_log"]
+
+[machines.wol_pc.metadata]
+description = "Example machine that can receive Wake-on-LAN magic packets."
+
+[machines.wol_pc.adapters.power]
+kind = "wake_on_lan"
+mac = "AA:BB:CC:DD:EE:FF"
+broadcast = "255.255.255.255"
+port = 9
+
+[machines.wol_pc.adapters.health]
+kind = "mock"
+reachable = false

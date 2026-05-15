@@ -20,6 +20,14 @@ from machine_presence.adapters.tailscale import (
     TailscaleCommandRunner,
     TailscaleStatusAdapter,
 )
+from machine_presence.adapters.wake_on_lan import (
+    UdpWakeOnLanSender,
+    WakeOnLanPowerController,
+    WakeOnLanSender,
+    build_magic_packet,
+    format_mac_address,
+    parse_mac_address,
+)
 
 __all__ = [
     "AdapterBundle",
@@ -39,4 +47,10 @@ __all__ = [
     "TailscaleCommandRunner",
     "TailscaleStatusAdapter",
     "TailscaleStatusProvider",
+    "UdpWakeOnLanSender",
+    "WakeOnLanPowerController",
+    "WakeOnLanSender",
+    "build_magic_packet",
+    "format_mac_address",
+    "parse_mac_address",
 ]

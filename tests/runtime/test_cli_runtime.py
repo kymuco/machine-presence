@@ -89,6 +89,29 @@ def test_console_cli_lists_and_opens_remote_session_profiles(tmp_path) -> None:
     assert '"deep_link": "rustdesk://123456789"' in opened.stdout
 
 
+def test_console_cli_power_on_accepts_confirm_flag(tmp_path) -> None:
+    result = subprocess.run(
+        [
+            "machine_presence",
+            "--config",
+            "examples/machine_presence.toml",
+            "--audit-log",
+            str(tmp_path / "audit.jsonl"),
+            "power-on",
+            "home_pc",
+            "--confirm",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert "success\tpower_on\tHome PC mock power-on accepted; state is booting." in (
+        result.stdout
+    )
+    assert '"state": "booting"' in result.stdout
+
+
 def test_console_cli_creates_and_confirms_pending_action_request(tmp_path) -> None:
     audit_path = tmp_path / "audit.jsonl"
     action_store = tmp_path / "actions.json"

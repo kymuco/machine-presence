@@ -74,7 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_machine_command(subparsers, "status", "Get machine power/status state.")
     _add_machine_command(subparsers, "probe", "Run machine health probe.")
     _add_machine_command(subparsers, "tailscale-status", "Read local Tailscale status.")
-    _add_machine_command(subparsers, "power-on", "Power on a machine through its adapter.")
+    _add_machine_command(
+        subparsers,
+        "power-on",
+        "Power on a machine through its adapter.",
+        confirm=True,
+    )
     _add_machine_command(subparsers, "power-off", "Request machine power-off.")
     _add_machine_command(subparsers, "reboot", "Request machine reboot.")
     confirm_parser = subparsers.add_parser("confirm", help="Confirm a pending action request.")
@@ -218,15 +223,15 @@ def _add_machine_command(
     name: str,
     help_text: str,
     *,
-    confirmed: bool = False,
+    confirm: bool = False,
 ) -> argparse.ArgumentParser:
     command = subparsers.add_parser(name, help=help_text)
     command.add_argument("machine_id")
-    if confirmed:
+    if confirm:
         command.add_argument(
-            "--confirmed",
+            "--confirm",
             action="store_true",
-            help="Explicitly confirm a dangerous mock action.",
+            help="Explicitly confirm an adapter action that requires confirmation.",
         )
     return command
 
@@ -440,7 +445,7 @@ def _dispatch_action(service: MachinePresenceService, args: argparse.Namespace) 
     if args.command == "tailscale-status":
         return service.tailscale_status(machine_id)
     if args.command == "power-on":
-        return service.power_on(machine_id)
+        return service.power_on(machine_id, confirmed=getattr(args, "confirm", False))
     if args.command == "power-off":
         return service.power_off(machine_id)
     if args.command == "reboot":
