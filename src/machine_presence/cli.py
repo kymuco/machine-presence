@@ -14,6 +14,12 @@ from machine_presence.autostart import (
 )
 from machine_presence.config import ConfigError
 from machine_presence.core import DomainValidationError, MachineAction
+from machine_presence.diagnostics import (
+    DiagnosticReport,
+    NetworkInfo,
+    collect_network_info,
+    run_connectivity_doctor,
+)
 from machine_presence.runtime import (
     DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
     DEFAULT_HEARTBEAT_PATH,
@@ -138,6 +144,56 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print the generated token even when --output is used.",
     )
 
+    network_parser = subparsers.add_parser(
+        "network-info",
+        help="Show local network addresses and recommended bind host.",
+    )
+    network_parser.add_argument(
+        "--config",
+        dest="command_config",
+        help="Config path used in the recommended serve command.",
+    )
+    network_parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port used in the recommended serve command.",
+    )
+
+    doctor_parser = subparsers.add_parser(
+        "doctor",
+        help="Run connectivity and deployment diagnostics.",
+    )
+    doctor_parser.add_argument(
+        "--config",
+        dest="command_config",
+        help="Path to machine_presence.toml.",
+    )
+    doctor_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Host intended for machine_presence serve.",
+    )
+    doctor_parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Port intended for machine_presence serve.",
+    )
+    doctor_parser.add_argument(
+        "--token",
+        help="Bearer token intended for machine_presence serve.",
+    )
+    doctor_parser.add_argument(
+        "--token-file",
+        help="Token file intended for machine_presence serve.",
+    )
+    doctor_parser.add_argument(
+        "--heartbeat-path",
+        default=str(DEFAULT_HEARTBEAT_PATH),
+        help="Path to heartbeat.json.",
+    )
+
     agent_parser = subparsers.add_parser("agent-status", help="Show local heartbeat status.")
     agent_parser.add_argument(
         "--heartbeat-path",
@@ -238,6 +294,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "token":
         return _token_command(args)
+
+    if args.command == "network-info":
+        return _network_info(args, config_path)
+
+    if args.command == "doctor":
+        return _doctor(args, config_path)
 
     if args.command == "agent-status":
         return _agent_status(args)
@@ -410,6 +472,54 @@ def _generate_token(args: argparse.Namespace) -> int:
         _print_error(exc)
         return 2
     return 0
+
+
+def _network_info(args: argparse.Namespace, config_path: str) -> int:
+    info = collect_network_info()
+    _print_network_info(info, config_path=config_path, port=args.port)
+    return 0
+
+
+def _doctor(args: argparse.Namespace, config_path: str) -> int:
+    report = run_connectivity_doctor(
+        config_path=config_path,
+        host=args.host,
+        port=args.port,
+        token=args.token,
+        token_file=args.token_file,
+        audit_log_path=args.audit_log,
+        heartbeat_path=args.heartbeat_path,
+    )
+    _print_diagnostic_report(report)
+    return 1 if report.status == "failed" else 0
+
+
+def _print_network_info(info: NetworkInfo, *, config_path: str, port: int) -> None:
+    lan = ", ".join(info.lan_ipv4) if info.lan_ipv4 else "-"
+    tailscale = ", ".join(info.tailscale_ipv4) if info.tailscale_ipv4 else "-"
+    token_path = DEFAULT_CONTROL_TOKEN_PATH.as_posix()
+    print(f"Hostname:\t{info.hostname}")
+    print(f"LAN IPv4:\t{lan}")
+    print(f"Tailscale IPv4:\t{tailscale}")
+    if info.tailscale_error:
+        print(f"Tailscale note:\t{info.tailscale_error}")
+    print(f"Recommended bind host:\t{info.recommended_bind_host}")
+    print("Recommended serve command:")
+    print(
+        "machine_presence serve "
+        f"--config {config_path} "
+        f"--host {info.recommended_bind_host} "
+        f"--port {port} "
+        f"--token-file {token_path}"
+    )
+    print(json.dumps(info.to_dict(), sort_keys=True))
+
+
+def _print_diagnostic_report(report: DiagnosticReport) -> None:
+    print(f"{report.status}\tdoctor\t{report.summary}")
+    for check in report.checks:
+        print(f"{check.status}\t{check.name}\t{check.summary}")
+    print(json.dumps(report.to_dict(), sort_keys=True))
 
 
 def _confirm_action(args: argparse.Namespace, config_path: str) -> int:

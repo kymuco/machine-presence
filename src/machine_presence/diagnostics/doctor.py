@@ -1,0 +1,328 @@
+from __future__ import annotations
+
+import socket
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from machine_presence.audit.sinks import DEFAULT_AUDIT_LOG_PATH
+from machine_presence.config import (
+    ConfigError,
+    load_adapter_registry,
+    load_audit_log_path,
+    load_machine_registry,
+)
+from machine_presence.core import DomainValidationError
+from machine_presence.diagnostics.network import NetworkInfo, collect_network_info
+from machine_presence.runtime import (
+    DEFAULT_HEARTBEAT_PATH,
+    read_heartbeat_status,
+)
+from machine_presence.server.auth import (
+    is_public_bind,
+    resolve_control_token,
+    validate_serve_security,
+)
+
+CHECK_OK = "ok"
+CHECK_WARNING = "warning"
+CHECK_FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticCheck:
+    name: str
+    status: str
+    summary: str
+    details: dict[str, object] | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        data: dict[str, object] = {
+            "name": self.name,
+            "status": self.status,
+            "summary": self.summary,
+        }
+        if self.details:
+            data["details"] = self.details
+        return data
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticReport:
+    status: str
+    summary: str
+    network: NetworkInfo
+    checks: tuple[DiagnosticCheck, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "status": self.status,
+            "summary": self.summary,
+            "network": self.network.to_dict(),
+            "checks": [check.to_dict() for check in self.checks],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class PortCheck:
+    available: bool
+    message: str | None = None
+
+
+PortChecker = Callable[[str, int], PortCheck]
+
+
+def run_connectivity_doctor(
+    *,
+    config_path: str | Path,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    token: str | None = None,
+    token_file: str | Path | None = None,
+    audit_log_path: str | Path | None = None,
+    heartbeat_path: str | Path = DEFAULT_HEARTBEAT_PATH,
+    network_info: NetworkInfo | None = None,
+    port_checker: PortChecker = lambda check_host, check_port: check_port_available(
+        check_host,
+        check_port,
+    ),
+) -> DiagnosticReport:
+    network = network_info or collect_network_info()
+    checks = [
+        _check_config(config_path),
+        _check_security(host=host, token=token, token_file=token_file),
+        _check_bind_host(host, port, network),
+        _check_port(host, port, port_checker),
+        _check_audit_writable(config_path, audit_log_path),
+        _check_heartbeat(heartbeat_path),
+        _check_tailscale(network),
+    ]
+    status = _overall_status(checks)
+    return DiagnosticReport(
+        status=status,
+        summary=_summary_for_status(status),
+        network=network,
+        checks=tuple(checks),
+    )
+
+
+def check_port_available(host: str, port: int) -> PortCheck:
+    if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
+        return PortCheck(False, "port must be an integer between 1 and 65535")
+
+    normalized_host = host.strip()
+    bind_host = "" if normalized_host in {"0.0.0.0", "::"} else normalized_host
+    family = socket.AF_INET6 if ":" in bind_host else socket.AF_INET
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.bind((bind_host, port))
+    except OSError as exc:
+        return PortCheck(False, str(exc))
+    return PortCheck(True)
+
+
+def _check_config(config_path: str | Path) -> DiagnosticCheck:
+    try:
+        registry = load_machine_registry(config_path)
+        load_adapter_registry(config_path)
+    except (ConfigError, DomainValidationError, ValueError) as exc:
+        return DiagnosticCheck(
+            name="config",
+            status=CHECK_FAILED,
+            summary=f"Config is invalid: {exc}",
+            details={"config_path": str(config_path)},
+        )
+    machines = registry.list_machines()
+    return DiagnosticCheck(
+        name="config",
+        status=CHECK_OK,
+        summary=f"Config loaded successfully with {len(machines)} machine(s).",
+        details={"config_path": str(config_path), "machine_count": len(machines)},
+    )
+
+
+def _check_security(
+    *,
+    host: str,
+    token: str | None,
+    token_file: str | Path | None,
+) -> DiagnosticCheck:
+    try:
+        resolved_token = resolve_control_token(token, token_file)
+        validate_serve_security(host, resolved_token)
+    except ValueError as exc:
+        return DiagnosticCheck(
+            name="security",
+            status=CHECK_FAILED,
+            summary=str(exc),
+            details={"host": host, "token_file": str(token_file) if token_file else None},
+        )
+
+    if host == "127.0.0.1":
+        return DiagnosticCheck(
+            name="security",
+            status=CHECK_OK,
+            summary="Localhost bind does not require a control token.",
+            details={"host": host, "auth_configured": bool(resolved_token)},
+        )
+
+    return DiagnosticCheck(
+        name="security",
+        status=CHECK_OK,
+        summary="Non-local bind has a configured control token.",
+        details={
+            "host": host,
+            "auth_configured": bool(resolved_token),
+            "token_file": str(token_file) if token_file else None,
+        },
+    )
+
+
+def _check_bind_host(host: str, port: int, network: NetworkInfo) -> DiagnosticCheck:
+    if host.strip() == "0.0.0.0":
+        return DiagnosticCheck(
+            name="bind_host",
+            status=CHECK_WARNING,
+            summary=(
+                "Server would bind to all interfaces. Prefer a specific private "
+                f"address such as {network.recommended_bind_host} when possible."
+            ),
+            details={
+                "host": host,
+                "port": port,
+                "recommended_bind_host": network.recommended_bind_host,
+                "recommended_url": f"http://{network.recommended_bind_host}:{port}/",
+            },
+        )
+
+    if is_public_bind(host):
+        return DiagnosticCheck(
+            name="bind_host",
+            status=CHECK_OK,
+            summary="Server would bind to a specific non-local interface.",
+            details={"host": host, "port": port},
+        )
+
+    return DiagnosticCheck(
+        name="bind_host",
+        status=CHECK_OK,
+        summary="Server would bind to a local-only interface.",
+        details={"host": host, "port": port},
+    )
+
+
+def _check_port(host: str, port: int, port_checker: PortChecker) -> DiagnosticCheck:
+    result = port_checker(host, port)
+    if result.available:
+        return DiagnosticCheck(
+            name="port",
+            status=CHECK_OK,
+            summary=f"Port {port} appears available for bind on {host}.",
+            details={"host": host, "port": port},
+        )
+    return DiagnosticCheck(
+        name="port",
+        status=CHECK_WARNING,
+        summary=f"Port {port} is not available for bind on {host}: {result.message}",
+        details={"host": host, "port": port, "message": result.message},
+    )
+
+
+def _check_audit_writable(
+    config_path: str | Path,
+    audit_log_path: str | Path | None,
+) -> DiagnosticCheck:
+    try:
+        path = (
+            Path(audit_log_path)
+            if audit_log_path is not None
+            else load_audit_log_path(config_path)
+        )
+    except (ConfigError, ValueError) as exc:
+        path = DEFAULT_AUDIT_LOG_PATH
+        return DiagnosticCheck(
+            name="audit",
+            status=CHECK_FAILED,
+            summary=f"Could not resolve audit path: {exc}",
+            details={"path": str(path)},
+        )
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=".doctor-",
+            suffix=".tmp",
+            delete=False,
+        ) as audit_probe:
+            audit_probe.write("ok\n")
+            probe_path = Path(audit_probe.name)
+        probe_path.unlink(missing_ok=True)
+    except OSError as exc:
+        return DiagnosticCheck(
+            name="audit",
+            status=CHECK_FAILED,
+            summary=f"Audit directory is not writable: {exc}",
+            details={"path": str(path)},
+        )
+
+    return DiagnosticCheck(
+        name="audit",
+        status=CHECK_OK,
+        summary="Audit directory is writable.",
+        details={"path": str(path)},
+    )
+
+
+def _check_heartbeat(heartbeat_path: str | Path) -> DiagnosticCheck:
+    status = read_heartbeat_status(heartbeat_path)
+    check_status = CHECK_OK if status.status == "online" else CHECK_WARNING
+    return DiagnosticCheck(
+        name="heartbeat",
+        status=check_status,
+        summary=status.summary,
+        details=status.to_dict(),
+    )
+
+
+def _check_tailscale(network: NetworkInfo) -> DiagnosticCheck:
+    if network.tailscale_ipv4:
+        return DiagnosticCheck(
+            name="tailscale",
+            status=CHECK_OK,
+            summary="Tailscale IPv4 address was found.",
+            details={"tailscale_ipv4": list(network.tailscale_ipv4)},
+        )
+    if network.tailscale_available:
+        return DiagnosticCheck(
+            name="tailscale",
+            status=CHECK_WARNING,
+            summary=network.tailscale_error or "Tailscale is available but returned no IPv4.",
+            details={"tailscale_error": network.tailscale_error},
+        )
+    return DiagnosticCheck(
+        name="tailscale",
+        status=CHECK_WARNING,
+        summary=network.tailscale_error or "Tailscale CLI is not available.",
+        details={"tailscale_error": network.tailscale_error},
+    )
+
+
+def _overall_status(checks: list[DiagnosticCheck]) -> str:
+    statuses = {check.status for check in checks}
+    if CHECK_FAILED in statuses:
+        return CHECK_FAILED
+    if CHECK_WARNING in statuses:
+        return CHECK_WARNING
+    return CHECK_OK
+
+
+def _summary_for_status(status: str) -> str:
+    if status == CHECK_FAILED:
+        return "Connectivity doctor found blocking problems."
+    if status == CHECK_WARNING:
+        return "Connectivity doctor found warnings to review."
+    return "Connectivity doctor checks passed."

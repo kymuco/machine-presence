@@ -25,6 +25,7 @@ Russian MVP documentation:
 - [Network health probes](docs/08-network-probes.ru.md)
 - [Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md)
 - [Production token setup](docs/10-production-token-setup.ru.md)
+- [Network diagnostics](docs/11-network-diagnostics.ru.md)
 
 ## MVP Status
 
@@ -86,6 +87,11 @@ If a specific overlay network client does not work, Machine Presence can still
 run over another private path such as LAN, Tailscale, ZeroTier, WireGuard,
 Chrome Remote Desktop, RustDesk, or a private tunnel. See
 [Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md).
+
+Use `machine_presence network-info` to see local LAN/Tailscale addresses and a
+recommended bind host. Use `machine_presence doctor` to check config, token,
+bind host, port availability, audit writability, heartbeat, and Tailscale
+visibility before debugging phone access.
 
 ## Tailscale Status Adapter
 
@@ -182,12 +188,22 @@ machines. By default the server binds only to `127.0.0.1`:
 machine_presence serve --config examples/machine_presence.toml
 ```
 
-To open it from a phone on the same local network or through Tailscale, bind to
-all interfaces and provide a control token:
+For phone access, first ask the SDK which private address is safest to bind:
 
-```powershell
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+```bash
+machine_presence network-info --config examples/machine_presence.toml --port 8765
 ```
+
+If Tailscale or another private interface has a stable IP, prefer binding to
+that specific address instead of all interfaces:
+
+```bash
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+`--host 0.0.0.0` remains available as a fallback, but it exposes the server on
+every interface and should only be used with a control token on a private
+network.
 
 Then open `http://<pc-lan-or-tailscale-ip>:8765/` from the phone for the web
 panel, or `http://<pc-lan-or-tailscale-ip>:8765/api/health` for a health check.
@@ -268,6 +284,8 @@ machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/network_probes.toml probe tcp_service
 machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5

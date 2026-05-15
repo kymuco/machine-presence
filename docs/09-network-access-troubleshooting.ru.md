@@ -1,5 +1,16 @@
 # Network access troubleshooting
 
+Для первичной диагностики используйте встроенные команды:
+
+```bash
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Если `network-info` показывает Tailscale IP, лучше запускать server на этом
+конкретном адресе, а не на `0.0.0.0`. `0.0.0.0` остается fallback-вариантом,
+когда конкретный приватный интерфейс неизвестен.
+
 Machine Presence SDK не привязан к одному сетевому транспорту. Web UI и HTTP API
 работают через любой путь, по которому телефон может открыть адрес ПК:
 

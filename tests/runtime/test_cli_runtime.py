@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import machine_presence.cli as cli
+from machine_presence.diagnostics import DiagnosticCheck, DiagnosticReport, NetworkInfo
 from machine_presence.runtime import HeartbeatStatus
 
 
@@ -232,3 +233,73 @@ def test_cli_agent_status_reports_heartbeat_status(tmp_path, monkeypatch, capsys
         captured.out
     )
     assert '"status": "online"' in captured.out
+
+
+def test_cli_network_info_prints_recommended_command(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(
+        cli,
+        "collect_network_info",
+        lambda: NetworkInfo(
+            hostname="home-pc",
+            lan_ipv4=("192.168.1.10",),
+            tailscale_ipv4=("192.0.2.10",),
+            tailscale_available=True,
+        ),
+    )
+
+    exit_code = cli.main(
+        [
+            "network-info",
+            "--config",
+            "examples/current_pc_mobile.toml",
+            "--port",
+            "8765",
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "Hostname:\thome-pc" in captured.out
+    assert "Tailscale IPv4:\t192.0.2.10" in captured.out
+    assert "--host 192.0.2.10" in captured.out
+    assert "machine_presence serve" in captured.out
+
+
+def test_cli_doctor_returns_nonzero_for_failed_report(monkeypatch, capsys) -> None:
+    def fake_doctor(**kwargs) -> DiagnosticReport:
+        assert kwargs["config_path"] == "examples/current_pc_mobile.toml"
+        assert kwargs["host"] == "0.0.0.0"
+        return DiagnosticReport(
+            status="failed",
+            summary="Connectivity doctor found blocking problems.",
+            network=NetworkInfo(
+                hostname="home-pc",
+                lan_ipv4=("192.168.1.10",),
+                tailscale_ipv4=(),
+                tailscale_available=False,
+            ),
+            checks=(
+                DiagnosticCheck(
+                    name="security",
+                    status="failed",
+                    summary="Control token is required.",
+                ),
+            ),
+        )
+
+    monkeypatch.setattr(cli, "run_connectivity_doctor", fake_doctor)
+
+    exit_code = cli.main(
+        [
+            "doctor",
+            "--config",
+            "examples/current_pc_mobile.toml",
+            "--host",
+            "0.0.0.0",
+        ]
+    )
+    captured = capsys.readouterr()
+
+    assert exit_code == 1
+    assert "failed\tdoctor\tConnectivity doctor found blocking problems." in captured.out
+    assert "failed\tsecurity\tControl token is required." in captured.out
