@@ -199,18 +199,36 @@ def test_power_actions_and_audit_endpoint() -> None:
 
     power_on = client.post("/api/machines/home_pc/power-on", headers=_auth())
     reboot_pending = client.post("/api/machines/home_pc/reboot", headers=_auth())
-    reboot_confirmed = client.post(
-        "/api/machines/home_pc/reboot",
-        headers=_auth(),
-        json={"confirmed": True},
-    )
+    pending = client.get("/api/actions/pending", headers=_auth())
+    request_id = reboot_pending.json()["result"]["request_id"]
+    reboot_confirmed = client.post(f"/api/actions/{request_id}/confirm", headers=_auth())
     audit = client.get("/api/audit", headers=_auth())
 
     assert power_on.json()["result"] == {"state": "booting"}
     assert reboot_pending.json()["status"] == "pending_confirmation"
+    assert pending.json()[0]["request_id"] == request_id
     assert reboot_confirmed.json()["status"] == "success"
     assert len(audit.json()) == 3
     assert audit.json()[-1]["action_type"] == "reboot"
+    assert audit.json()[-1]["request_id"] == request_id
+
+
+def test_deny_pending_action_endpoint_writes_audit() -> None:
+    audit_sink = InMemoryAuditSink()
+    client = TestClient(create_app(_service(audit_sink=audit_sink), token="dev-token"))
+
+    pending = client.post("/api/machines/home_pc/reboot", headers=_auth())
+    request_id = pending.json()["result"]["request_id"]
+    denied = client.post(f"/api/actions/{request_id}/deny", headers=_auth())
+    pending_after = client.get("/api/actions/pending", headers=_auth())
+    audit = client.get("/api/audit", headers=_auth())
+
+    assert denied.status_code == 200
+    assert denied.json()["status"] == "denied"
+    assert denied.json()["result"]["request_id"] == request_id
+    assert pending_after.json() == []
+    assert audit.json()[-1]["result_status"] == "denied"
+    assert audit.json()[-1]["request_id"] == request_id
 
 
 def test_unknown_machine_returns_404() -> None:

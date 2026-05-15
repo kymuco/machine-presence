@@ -8,8 +8,10 @@
     errorBox: document.querySelector("#errorBox"),
     machineCount: document.querySelector("#machineCount"),
     machines: document.querySelector("#machines"),
+    pendingActions: document.querySelector("#pendingActions"),
     refreshAllButton: document.querySelector("#refreshAllButton"),
     refreshAuditButton: document.querySelector("#refreshAuditButton"),
+    refreshPendingButton: document.querySelector("#refreshPendingButton"),
     resultBox: document.querySelector("#resultBox"),
     securityBanner: document.querySelector("#securityBanner"),
     securityDetails: document.querySelector("#securityDetails"),
@@ -57,6 +59,7 @@
 
   elements.refreshAllButton.addEventListener("click", loadAll);
   elements.refreshAuditButton.addEventListener("click", loadAudit);
+  elements.refreshPendingButton.addEventListener("click", loadPendingActions);
 
   async function loadAll() {
     clearError();
@@ -68,6 +71,7 @@
         ...machines.map((machine) => refreshStatus(machine.id)),
         ...machines.map((machine) => loadSessions(machine.id)),
       ]);
+      await loadPendingActions();
       await loadAudit();
     } catch (error) {
       showError(error.message);
@@ -83,6 +87,15 @@
     try {
       const events = await apiRequest("/api/audit?limit=10");
       renderAudit(events);
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  async function loadPendingActions() {
+    try {
+      const pending = await apiRequest("/api/actions/pending");
+      renderPendingActions(pending);
     } catch (error) {
       showError(error.message);
     }
@@ -203,17 +216,10 @@
       return;
     }
 
-    const confirmed = confirmDangerous(config, machineId);
-    if (confirmed === null) {
-      showResult("Action cancelled.");
-      return;
-    }
-
     try {
       clearError();
       const action = await apiRequest(config.path(machineId), {
         method: config.method,
-        body: config.dangerous ? { confirmed } : undefined,
       });
       showAction(action);
       if (action.result?.state) {
@@ -226,6 +232,7 @@
       ) {
         window.open(action.result.url, "_blank", "noopener,noreferrer");
       }
+      await loadPendingActions();
       await loadAudit();
     } catch (error) {
       showError(error.message);
@@ -244,18 +251,6 @@
     } catch (error) {
       showError(error.message);
     }
-  }
-
-  function confirmDangerous(config, machineId) {
-    if (!config.dangerous) {
-      return false;
-    }
-    const machine = machinesById.get(machineId);
-    const name = machine ? machine.name : machineId;
-    const accepted = window.confirm(
-      `${name}: this is a ${config.risk} risk action and requires confirmation.`
-    );
-    return accepted ? true : null;
   }
 
   async function apiRequest(path, options = {}) {
@@ -312,6 +307,79 @@
         <p>${event.summary}</p>
       `;
       elements.auditList.append(item);
+    }
+  }
+
+  function renderPendingActions(actions) {
+    elements.pendingActions.replaceChildren();
+    if (!actions.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No pending actions";
+      elements.pendingActions.append(empty);
+      return;
+    }
+
+    for (const action of actions) {
+      const item = document.createElement("article");
+      item.className = "pending-item";
+
+      const details = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = `${action.machine_id} · ${action.action_type} · ${action.risk_level}`;
+      const summary = document.createElement("p");
+      summary.textContent = action.summary;
+      const expires = document.createElement("p");
+      expires.textContent = `Expires ${action.expires_at}`;
+      details.append(title, summary, expires);
+
+      const controls = document.createElement("div");
+      controls.className = "pending-controls";
+      const confirmButton = document.createElement("button");
+      confirmButton.type = "button";
+      confirmButton.className = "danger";
+      confirmButton.textContent = "Confirm";
+      confirmButton.addEventListener("click", () => confirmPendingAction(action));
+      const denyButton = document.createElement("button");
+      denyButton.type = "button";
+      denyButton.textContent = "Deny";
+      denyButton.addEventListener("click", () => denyPendingAction(action.request_id));
+      controls.append(confirmButton, denyButton);
+
+      item.append(details, controls);
+      elements.pendingActions.append(item);
+    }
+  }
+
+  async function confirmPendingAction(action) {
+    const accepted = window.confirm(
+      `${action.machine_id}: confirm ${action.action_type} (${action.risk_level} risk)?`
+    );
+    if (!accepted) {
+      showResult("Confirmation cancelled.");
+      return;
+    }
+    await decidePendingAction(action.request_id, "confirm");
+  }
+
+  async function denyPendingAction(requestId) {
+    await decidePendingAction(requestId, "deny");
+  }
+
+  async function decidePendingAction(requestId, decision) {
+    try {
+      clearError();
+      const action = await apiRequest(`/api/actions/${requestId}/${decision}`, {
+        method: "POST",
+      });
+      showAction(action);
+      if (action.result?.state) {
+        updateState(action.machine_id, action.result.state);
+      }
+      await loadPendingActions();
+      await loadAudit();
+    } catch (error) {
+      showError(error.message);
     }
   }
 

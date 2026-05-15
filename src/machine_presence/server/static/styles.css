@@ -116,6 +116,7 @@ h3 {
 .panel,
 .machine-card,
 .message,
+.pending-item,
 .audit-item {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -187,6 +188,7 @@ h3 {
 }
 
 .machine-list,
+.pending-list,
 .audit-list {
   display: grid;
   gap: 12px;
@@ -275,6 +277,30 @@ h3 {
   margin-top: 14px;
 }
 
+.pending-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 12px;
+}
+
+.pending-item strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.pending-item p,
+.empty-state {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pending-controls {
+  display: grid;
+  gap: 8px;
+  min-width: 112px;
+}
+
 .audit-item {
   padding: 12px;
 }
@@ -296,6 +322,7 @@ h3 {
 
   .token-row,
   .actions,
+  .pending-item,
   .session-buttons {
     grid-template-columns: 1fr;
   }

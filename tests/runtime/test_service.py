@@ -64,22 +64,26 @@ def test_reboot_without_confirmation_returns_pending_confirmation() -> None:
 def test_reboot_with_confirmation_changes_mock_state() -> None:
     service = _service()
 
-    reboot = service.reboot("home_pc", confirmed=True)
+    request = service.reboot("home_pc")
+    reboot = service.confirm_action(request.result["request_id"])
     status = service.get_status("home_pc")
 
     assert reboot.status is ResultStatus.SUCCESS
-    assert reboot.result == {"state": "booting"}
+    assert reboot.result["state"] == "booting"
+    assert reboot.result["request_id"] == request.result["request_id"]
     assert status.result == {"state": "booting"}
 
 
 def test_power_off_with_confirmation_changes_mock_state() -> None:
     service = _service()
 
-    power_off = service.power_off("home_pc", confirmed=True)
+    request = service.power_off("home_pc")
+    power_off = service.confirm_action(request.result["request_id"])
     status = service.get_status("home_pc")
 
     assert power_off.status is ResultStatus.SUCCESS
-    assert power_off.result == {"state": "power_off"}
+    assert power_off.result["state"] == "power_off"
+    assert power_off.result["request_id"] == request.result["request_id"]
     assert status.result == {"state": "power_off"}
 
 
@@ -125,13 +129,14 @@ def test_send_key_and_macro_require_confirmation_and_never_send_real_input() -> 
     service = _service()
 
     key = service.send_key("home_pc", "CTRL+ALT+DEL")
-    confirmed_key = service.send_key("home_pc", "CTRL+ALT+DEL", confirmed=True)
+    confirmed_key = service.confirm_action(key.result["request_id"])
     macro = service.send_macro("home_pc", ["CTRL", "ALT", "DEL"])
 
     assert key.status is ResultStatus.PENDING_CONFIRMATION
-    assert key.result == {}
+    assert "request_id" in key.result
     assert confirmed_key.status is ResultStatus.SUCCESS
-    assert confirmed_key.result == {"key": "CTRL+ALT+DEL", "sent": False}
+    assert confirmed_key.result["key"] == "CTRL+ALT+DEL"
+    assert confirmed_key.result["sent"] is False
     assert macro.status is ResultStatus.PENDING_CONFIRMATION
 
 

@@ -30,12 +30,16 @@ def test_static_assets_are_served() -> None:
     assert script.status_code == 200
     assert "window.confirm" in script.text
     assert "/api/security/status" in script.text
+    assert "/api/actions/pending" in script.text
+    assert "confirmPendingAction" in script.text
+    assert "denyPendingAction" in script.text
     assert "/sessions" in script.text
     assert "localStorage" not in script.text
     assert styles.status_code == 200
     assert "@media (max-width: 560px)" in styles.text
     assert "session-buttons" in styles.text
     assert "security-banner" in styles.text
+    assert "pending-item" in styles.text
 
 
 def _service() -> MachinePresenceService:

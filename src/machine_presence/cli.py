@@ -51,6 +51,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Override audit JSONL path.",
     )
     parser.add_argument(
+        "--action-store",
+        help="Override pending action request store path.",
+    )
+    parser.add_argument(
         "--requested-by",
         default="local",
         help="Requester identity written to audit events.",
@@ -71,18 +75,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_machine_command(subparsers, "probe", "Run machine health probe.")
     _add_machine_command(subparsers, "tailscale-status", "Read local Tailscale status.")
     _add_machine_command(subparsers, "power-on", "Power on a machine through its adapter.")
-    _add_machine_command(
-        subparsers,
-        "power-off",
-        "Request machine power-off through its adapter.",
-        confirmed=True,
-    )
-    _add_machine_command(
-        subparsers,
-        "reboot",
-        "Request machine reboot through its adapter.",
-        confirmed=True,
-    )
+    _add_machine_command(subparsers, "power-off", "Request machine power-off.")
+    _add_machine_command(subparsers, "reboot", "Request machine reboot.")
+    confirm_parser = subparsers.add_parser("confirm", help="Confirm a pending action request.")
+    confirm_parser.add_argument("request_id")
     sessions_parser = subparsers.add_parser("sessions", help="List remote session profiles.")
     sessions_parser.add_argument("machine_id")
 
@@ -201,6 +197,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "autostart":
         return _render_autostart(args)
 
+    if args.command == "confirm":
+        return _confirm_action(args, config_path)
+
     if args.command == "sessions":
         return _list_sessions(args, config_path)
 
@@ -280,6 +279,7 @@ def _execute_action(args: argparse.Namespace, config_path: str) -> int:
         service = MachinePresenceService.from_config(
             config_path,
             audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
             requested_by=args.requested_by,
         )
         action = _dispatch_action(service, args)
@@ -296,6 +296,7 @@ def _list_sessions(args: argparse.Namespace, config_path: str) -> int:
         service = MachinePresenceService.from_config(
             config_path,
             audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
             requested_by=args.requested_by,
         )
         profiles = service.list_remote_sessions(args.machine_id)
@@ -320,6 +321,7 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
         service = MachinePresenceService.from_config(
             config_path,
             audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
             requested_by=args.requested_by,
         )
         events = service.recent_audit_events(args.limit)
@@ -332,6 +334,23 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
             f"{event.timestamp.isoformat()}\t{event.machine_id}\t"
             f"{event.action_type.value}\t{event.result_status.value}\t{event.summary}"
         )
+    return 0
+
+
+def _confirm_action(args: argparse.Namespace, config_path: str) -> int:
+    try:
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
+            requested_by=args.requested_by,
+        )
+        action = service.confirm_action(args.request_id)
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
+        return 2
+
+    _print_action(action)
     return 0
 
 
@@ -375,6 +394,7 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
         service = MachinePresenceService.from_config(
             config_path,
             audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
             requested_by=args.requested_by,
         )
     except (
@@ -422,9 +442,9 @@ def _dispatch_action(service: MachinePresenceService, args: argparse.Namespace) 
     if args.command == "power-on":
         return service.power_on(machine_id)
     if args.command == "power-off":
-        return service.power_off(machine_id, confirmed=args.confirmed)
+        return service.power_off(machine_id)
     if args.command == "reboot":
-        return service.reboot(machine_id, confirmed=args.confirmed)
+        return service.reboot(machine_id)
     if args.command == "open":
         return service.open_remote_session(machine_id, profile_id=getattr(args, "profile", None))
     if args.command == "screenshot":

@@ -21,6 +21,7 @@ class AuditEvent:
     summary: str
     adapter_kind: str | None = None
     message: str | None = None
+    request_id: str | None = None
     event_id: str = field(default_factory=lambda: uuid4().hex)
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
 
@@ -32,6 +33,7 @@ class AuditEvent:
         object.__setattr__(self, "summary", redact_secrets(self.summary) or "")
         object.__setattr__(self, "adapter_kind", redact_secrets(self.adapter_kind))
         object.__setattr__(self, "message", redact_secrets(self.message))
+        object.__setattr__(self, "request_id", redact_secrets(self.request_id))
 
         if self.timestamp.tzinfo is None:
             object.__setattr__(self, "timestamp", self.timestamp.replace(tzinfo=UTC))
@@ -53,6 +55,7 @@ class AuditEvent:
             summary=data["summary"],
             adapter_kind=data.get("adapter_kind"),
             message=data.get("message"),
+            request_id=data.get("request_id"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,6 +72,7 @@ class AuditEvent:
             "summary": self.summary,
             "adapter_kind": self.adapter_kind,
             "message": self.message,
+            "request_id": self.request_id,
         }
 
 

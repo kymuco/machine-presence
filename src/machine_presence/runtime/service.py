@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from machine_presence.adapters import AdapterBundle, AdapterRegistry
@@ -20,6 +21,14 @@ from machine_presence.core import (
     ResultStatus,
 )
 from machine_presence.runtime.policy import ConfirmationPolicy
+from machine_presence.runtime.requests import (
+    DEFAULT_ACTION_REQUEST_PATH,
+    DEFAULT_ACTION_REQUEST_TTL_SECONDS,
+    ActionRequest,
+    ActionRequestStatus,
+    InMemoryActionRequestStore,
+    JsonActionRequestStore,
+)
 
 
 class MachinePresenceService:
@@ -30,12 +39,20 @@ class MachinePresenceService:
         *,
         confirmation_policy: ConfirmationPolicy | None = None,
         audit_sink: AuditSink | None = None,
+        action_request_store: InMemoryActionRequestStore | JsonActionRequestStore | None = None,
+        action_request_ttl_seconds: float = DEFAULT_ACTION_REQUEST_TTL_SECONDS,
+        clock: Callable[[], datetime] | None = None,
         requested_by: str = "local",
     ) -> None:
+        if action_request_ttl_seconds <= 0:
+            raise DomainValidationError("action_request_ttl_seconds must be positive")
         self._machines = machine_registry
         self._adapters = adapter_registry
         self._confirmation_policy = confirmation_policy or ConfirmationPolicy()
         self._audit_sink = audit_sink or JsonlAuditSink()
+        self._action_requests = action_request_store or InMemoryActionRequestStore()
+        self._action_request_ttl_seconds = action_request_ttl_seconds
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._requested_by = requested_by
 
     @classmethod
@@ -44,6 +61,7 @@ class MachinePresenceService:
         config_path: str | Path,
         *,
         audit_log_path: str | Path | None = None,
+        action_store_path: str | Path | None = None,
         requested_by: str = "local",
     ) -> MachinePresenceService:
         audit_path = (
@@ -51,10 +69,16 @@ class MachinePresenceService:
             if audit_log_path is not None
             else load_audit_log_path(config_path)
         )
+        action_store = JsonActionRequestStore(
+            Path(action_store_path)
+            if action_store_path is not None
+            else DEFAULT_ACTION_REQUEST_PATH
+        )
         return cls(
             machine_registry=load_machine_registry(config_path),
             adapter_registry=load_adapter_registry(config_path),
             audit_sink=JsonlAuditSink(audit_path),
+            action_request_store=action_store,
             requested_by=requested_by,
         )
 
@@ -159,19 +183,149 @@ class MachinePresenceService:
         )
 
     def power_off(self, machine_id: str, *, confirmed: bool = False) -> MachineAction:
-        return self._confirmed_power_action(
-            machine_id,
-            ActionType.POWER_OFF,
-            lambda bundle, machine: bundle.power.power_off(machine, confirmed=confirmed),
-            confirmed=confirmed,
-        )
+        return self._request_power_action(machine_id, ActionType.POWER_OFF)
 
     def reboot(self, machine_id: str, *, confirmed: bool = False) -> MachineAction:
+        return self._request_power_action(machine_id, ActionType.REBOOT)
+
+    def list_pending_actions(self) -> list[ActionRequest]:
+        self._expire_pending_requests()
+        return [
+            request
+            for request in self._action_requests.list()
+            if request.status is ActionRequestStatus.PENDING_CONFIRMATION
+        ]
+
+    def confirm_action(self, request_id: str) -> MachineAction:
+        request = self._action_requests.get(request_id)
+        expired_action = self._expire_request_if_needed(request)
+        if expired_action is not None:
+            return expired_action
+        if request.status is ActionRequestStatus.EXPIRED:
+            return self._expired_request_action(request)
+        if request.status is not ActionRequestStatus.PENDING_CONFIRMATION:
+            return self._request_not_pending_action(request)
+
+        if request.action_type is ActionType.POWER_OFF:
+            action = self._execute_power_action(
+                request.machine_id,
+                ActionType.POWER_OFF,
+                request_id=request.request_id,
+            )
+        elif request.action_type is ActionType.REBOOT:
+            action = self._execute_power_action(
+                request.machine_id,
+                ActionType.REBOOT,
+                request_id=request.request_id,
+            )
+        elif request.action_type is ActionType.SEND_KEY:
+            action = self._execute_kvm_action(
+                request.machine_id,
+                ActionType.SEND_KEY,
+                payload=request.payload,
+                request_id=request.request_id,
+            )
+        elif request.action_type is ActionType.SEND_MACRO:
+            action = self._execute_kvm_action(
+                request.machine_id,
+                ActionType.SEND_MACRO,
+                payload=request.payload,
+                request_id=request.request_id,
+            )
+        else:
+            action = MachineAction(
+                machine_id=request.machine_id,
+                action_type=request.action_type,
+            ).with_result(
+                ResultStatus.UNSUPPORTED,
+                result={"request_id": request.request_id},
+                summary=f"Action request {request.request_id} cannot be confirmed.",
+            )
+
+        self._action_requests.save(request.with_status(ActionRequestStatus.EXECUTED))
+        return action.with_result(
+            action.status,
+            result={**action.result, "request_id": request.request_id},
+            summary=action.summary,
+        )
+
+    def deny_action(self, request_id: str) -> MachineAction:
+        request = self._action_requests.get(request_id)
+        expired_action = self._expire_request_if_needed(request)
+        if expired_action is not None:
+            return expired_action
+        if request.status is ActionRequestStatus.EXPIRED:
+            return self._expired_request_action(request)
+        if request.status is not ActionRequestStatus.PENDING_CONFIRMATION:
+            return self._request_not_pending_action(request)
+
+        denied = request.with_status(ActionRequestStatus.DENIED)
+        self._action_requests.save(denied)
+        action = MachineAction(
+            machine_id=request.machine_id,
+            action_type=request.action_type,
+            risk_level=request.risk_level,
+            requires_confirmation=True,
+        ).with_result(
+            ResultStatus.DENIED,
+            result={
+                "request_id": request.request_id,
+                "request_status": denied.status.value,
+            },
+            summary=f"Action request {request.request_id} was denied; no action executed.",
+        )
+        return self._record_action(
+            action,
+            confirmed=False,
+            adapter_kind=None,
+            request_id=request.request_id,
+        )
+
+    def _request_power_action(
+        self,
+        machine_id: str,
+        action_type: ActionType,
+    ) -> MachineAction:
+        machine = self.get_machine(machine_id)
+        if not machine.capabilities.power_control:
+            return self._record_action(
+                _unsupported(machine, action_type, "power_control"),
+                confirmed=False,
+                adapter_kind=None,
+                request_id=None,
+            )
+        bundle = self._adapters.for_machine(machine_id)
+        if bundle.power is None:
+            return self._record_action(
+                _unsupported(machine, action_type, "power adapter"),
+                confirmed=False,
+                adapter_kind=None,
+                request_id=None,
+            )
+        return self._create_action_request(
+            machine=machine,
+            action_type=action_type,
+            adapter_kind=bundle.power_kind,
+            payload={},
+        )
+
+    def _execute_power_action(
+        self,
+        machine_id: str,
+        action_type: ActionType,
+        *,
+        request_id: str | None,
+    ) -> MachineAction:
         return self._confirmed_power_action(
             machine_id,
-            ActionType.REBOOT,
-            lambda bundle, machine: bundle.power.reboot(machine, confirmed=confirmed),
-            confirmed=confirmed,
+            action_type,
+            lambda bundle, machine: (
+                bundle.power.power_off(machine, confirmed=True)
+                if action_type is ActionType.POWER_OFF
+                else bundle.power.reboot(machine, confirmed=True)
+            ),
+            confirmed=True,
+            request_id=request_id,
         )
 
     def open_remote_session(
@@ -235,12 +389,7 @@ class MachinePresenceService:
         *,
         confirmed: bool = False,
     ) -> MachineAction:
-        return self._confirmed_kvm_action(
-            machine_id,
-            ActionType.SEND_KEY,
-            lambda bundle, machine: bundle.kvm.send_key(machine, key, confirmed=confirmed),
-            confirmed=confirmed,
-        )
+        return self._request_kvm_action(machine_id, ActionType.SEND_KEY, payload={"key": key})
 
     def send_macro(
         self,
@@ -249,11 +398,81 @@ class MachinePresenceService:
         *,
         confirmed: bool = False,
     ) -> MachineAction:
-        return self._confirmed_kvm_action(
+        return self._request_kvm_action(
             machine_id,
             ActionType.SEND_MACRO,
-            lambda bundle, machine: bundle.kvm.send_macro(machine, keys, confirmed=confirmed),
-            confirmed=confirmed,
+            payload={"keys": list(keys)},
+        )
+
+    def _request_kvm_action(
+        self,
+        machine_id: str,
+        action_type: ActionType,
+        *,
+        payload: dict[str, object],
+    ) -> MachineAction:
+        machine = self.get_machine(machine_id)
+        if not machine.capabilities.hid_input:
+            return self._record_action(
+                _unsupported(machine, action_type, "hid_input"),
+                confirmed=False,
+                adapter_kind=None,
+            )
+        bundle = self._adapters.for_machine(machine_id)
+        if bundle.kvm is None:
+            return self._record_action(
+                _unsupported(machine, action_type, "kvm adapter"),
+                confirmed=False,
+                adapter_kind=None,
+            )
+        return self._create_action_request(
+            machine=machine,
+            action_type=action_type,
+            adapter_kind=bundle.kvm_kind,
+            payload=payload,
+        )
+
+    def _execute_kvm_action(
+        self,
+        machine_id: str,
+        action_type: ActionType,
+        *,
+        payload: dict[str, object],
+        request_id: str | None,
+    ) -> MachineAction:
+        if action_type is ActionType.SEND_KEY:
+            key = payload.get("key")
+            if not isinstance(key, str) or not key.strip():
+                return MachineAction(machine_id=machine_id, action_type=action_type).with_result(
+                    ResultStatus.FAILED,
+                    result={"request_id": request_id},
+                    summary="Action request is missing a key payload.",
+                )
+            return self._confirmed_kvm_action(
+                machine_id,
+                action_type,
+                lambda bundle, machine: bundle.kvm.send_key(machine, key, confirmed=True),
+                confirmed=True,
+                request_id=request_id,
+            )
+
+        keys = payload.get("keys")
+        if (
+            action_type is not ActionType.SEND_MACRO
+            or not isinstance(keys, list)
+            or not all(isinstance(key, str) and key.strip() for key in keys)
+        ):
+            return MachineAction(machine_id=machine_id, action_type=action_type).with_result(
+                ResultStatus.FAILED,
+                result={"request_id": request_id},
+                summary="Action request is missing a macro payload.",
+            )
+        return self._confirmed_kvm_action(
+            machine_id,
+            action_type,
+            lambda bundle, machine: bundle.kvm.send_macro(machine, keys, confirmed=True),
+            confirmed=True,
+            request_id=request_id,
         )
 
     def _confirmed_power_action(
@@ -263,6 +482,7 @@ class MachinePresenceService:
         execute: Callable[[AdapterBundle, MachineEndpoint], MachineAction],
         *,
         confirmed: bool,
+        request_id: str | None = None,
     ) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.power_control:
@@ -270,6 +490,7 @@ class MachinePresenceService:
                 _unsupported(machine, action_type, "power_control"),
                 confirmed=confirmed,
                 adapter_kind=None,
+                request_id=request_id,
             )
         bundle = self._adapters.for_machine(machine_id)
         if bundle.power is None:
@@ -277,6 +498,7 @@ class MachinePresenceService:
                 _unsupported(machine, action_type, "power adapter"),
                 confirmed=confirmed,
                 adapter_kind=None,
+                request_id=request_id,
             )
         policy_result = self._confirmation_policy.apply(
             MachineAction(machine_id=machine.id, action_type=action_type),
@@ -287,11 +509,13 @@ class MachinePresenceService:
                 policy_result,
                 confirmed=confirmed,
                 adapter_kind=bundle.power_kind,
+                request_id=request_id,
             )
         return self._record_action(
             execute(bundle, machine),
             confirmed=confirmed,
             adapter_kind=bundle.power_kind,
+            request_id=request_id,
         )
 
     def _confirmed_kvm_action(
@@ -301,6 +525,7 @@ class MachinePresenceService:
         execute: Callable[[AdapterBundle, MachineEndpoint], MachineAction],
         *,
         confirmed: bool,
+        request_id: str | None = None,
     ) -> MachineAction:
         machine = self.get_machine(machine_id)
         if not machine.capabilities.hid_input:
@@ -308,6 +533,7 @@ class MachinePresenceService:
                 _unsupported(machine, action_type, "hid_input"),
                 confirmed=confirmed,
                 adapter_kind=None,
+                request_id=request_id,
             )
         bundle = self._adapters.for_machine(machine_id)
         if bundle.kvm is None:
@@ -315,6 +541,7 @@ class MachinePresenceService:
                 _unsupported(machine, action_type, "kvm adapter"),
                 confirmed=confirmed,
                 adapter_kind=None,
+                request_id=request_id,
             )
         policy_result = self._confirmation_policy.apply(
             MachineAction(machine_id=machine.id, action_type=action_type),
@@ -325,15 +552,96 @@ class MachinePresenceService:
                 policy_result,
                 confirmed=confirmed,
                 adapter_kind=bundle.kvm_kind,
+                request_id=request_id,
             )
         return self._record_action(
             execute(bundle, machine),
             confirmed=confirmed,
             adapter_kind=bundle.kvm_kind,
+            request_id=request_id,
+        )
+
+    def _create_action_request(
+        self,
+        *,
+        machine: MachineEndpoint,
+        action_type: ActionType,
+        adapter_kind: str | None,
+        payload: dict[str, object],
+    ) -> MachineAction:
+        request = ActionRequest.create(
+            machine_id=machine.id,
+            action_type=action_type,
+            summary=f"{machine.name}: {action_type.value} requires explicit confirmation.",
+            created_at=self._now(),
+            ttl_seconds=self._action_request_ttl_seconds,
+            payload=payload,
+        )
+        self._action_requests.save(request)
+        return self._record_action(
+            request.to_pending_action(),
+            confirmed=False,
+            adapter_kind=adapter_kind,
+            request_id=request.request_id,
+        )
+
+    def _expire_pending_requests(self) -> None:
+        for request in self._action_requests.list():
+            if request.is_pending() and request.is_expired(self._now()):
+                self._action_requests.save(request.with_status(ActionRequestStatus.EXPIRED))
+
+    def _expire_request_if_needed(self, request: ActionRequest) -> MachineAction | None:
+        if not request.is_pending() or not request.is_expired(self._now()):
+            return None
+
+        expired = request.with_status(ActionRequestStatus.EXPIRED)
+        self._action_requests.save(expired)
+        return self._expired_request_action(expired)
+
+    def _expired_request_action(self, request: ActionRequest) -> MachineAction:
+        action = MachineAction(
+            machine_id=request.machine_id,
+            action_type=request.action_type,
+            risk_level=request.risk_level,
+            requires_confirmation=True,
+        ).with_result(
+            ResultStatus.FAILED,
+            result={
+                "request_id": request.request_id,
+                "request_status": ActionRequestStatus.EXPIRED.value,
+            },
+            summary=f"Action request {request.request_id} expired; no action executed.",
+        )
+        return self._record_action(
+            action,
+            confirmed=False,
+            adapter_kind=None,
+            request_id=request.request_id,
+        )
+
+    def _request_not_pending_action(self, request: ActionRequest) -> MachineAction:
+        return MachineAction(
+            machine_id=request.machine_id,
+            action_type=request.action_type,
+            risk_level=request.risk_level,
+            requires_confirmation=True,
+        ).with_result(
+            ResultStatus.FAILED,
+            result={
+                "request_id": request.request_id,
+                "request_status": request.status.value,
+            },
+            summary=f"Action request {request.request_id} is {request.status.value}.",
         )
 
     def recent_audit_events(self, limit: int = 20) -> list[AuditEvent]:
         return self._audit_sink.read_recent(limit)
+
+    def _now(self) -> datetime:
+        value = self._clock()
+        if value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
 
     def _record_action(
         self,
@@ -341,6 +649,7 @@ class MachinePresenceService:
         *,
         confirmed: bool,
         adapter_kind: str | None,
+        request_id: str | None = None,
     ) -> MachineAction:
         event = AuditEvent(
             machine_id=action.machine_id,
@@ -353,6 +662,7 @@ class MachinePresenceService:
             summary=action.summary,
             adapter_kind=adapter_kind,
             message=_event_message(action),
+            request_id=request_id,
         )
         try:
             self._audit_sink.write(event)

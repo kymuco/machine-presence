@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 
 from machine_presence.core import (
     DomainValidationError,
@@ -10,11 +10,9 @@ from machine_presence.core import (
     MachineEndpoint,
     RemoteSessionProfile,
 )
-from machine_presence.runtime import HeartbeatStatus, MachinePresenceService
+from machine_presence.runtime import ActionRequest, HeartbeatStatus, MachinePresenceService
 from machine_presence.server.auth import AuthConfig, FailedAuthRateLimiter, require_bearer_token
 from machine_presence.server.auth import security_status as build_security_status
-
-CONFIRMATION_BODY = Body(default=None)
 
 
 def register_routes(app: FastAPI) -> None:
@@ -50,6 +48,18 @@ def register_routes(app: FastAPI) -> None:
     def get_status(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).get_status(machine_id))
 
+    @app.get("/api/actions/pending", dependencies=[Depends(_auth_dependency)])
+    def pending_actions(request: Request) -> list[dict[str, Any]]:
+        return [_request_to_dict(item) for item in _service(request).list_pending_actions()]
+
+    @app.post("/api/actions/{request_id}/confirm", dependencies=[Depends(_auth_dependency)])
+    def confirm_action(request_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).confirm_action(request_id))
+
+    @app.post("/api/actions/{request_id}/deny", dependencies=[Depends(_auth_dependency)])
+    def deny_action(request_id: str, request: Request) -> dict[str, Any]:
+        return _action_to_dict(_service(request).deny_action(request_id))
+
     @app.post("/api/machines/{machine_id}/probe", dependencies=[Depends(_auth_dependency)])
     def probe(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).probe(machine_id))
@@ -62,19 +72,15 @@ def register_routes(app: FastAPI) -> None:
     def power_off(
         machine_id: str,
         request: Request,
-        body: dict[str, Any] | None = CONFIRMATION_BODY,
     ) -> dict[str, Any]:
-        confirmed = _confirmed(body)
-        return _action_to_dict(_service(request).power_off(machine_id, confirmed=confirmed))
+        return _action_to_dict(_service(request).power_off(machine_id))
 
     @app.post("/api/machines/{machine_id}/reboot", dependencies=[Depends(_auth_dependency)])
     def reboot(
         machine_id: str,
         request: Request,
-        body: dict[str, Any] | None = CONFIRMATION_BODY,
     ) -> dict[str, Any]:
-        confirmed = _confirmed(body)
-        return _action_to_dict(_service(request).reboot(machine_id, confirmed=confirmed))
+        return _action_to_dict(_service(request).reboot(machine_id))
 
     @app.post("/api/machines/{machine_id}/remote-session", dependencies=[Depends(_auth_dependency)])
     def remote_session(machine_id: str, request: Request) -> dict[str, Any]:
@@ -151,14 +157,12 @@ def _profile_to_dict(profile: RemoteSessionProfile) -> dict[str, Any]:
     return profile.to_dict()
 
 
+def _request_to_dict(request: ActionRequest) -> dict[str, Any]:
+    return request.to_dict()
+
+
 def _action_to_dict(action: MachineAction) -> dict[str, Any]:
     return action.to_dict()
-
-
-def _confirmed(body: dict[str, Any] | None) -> bool:
-    if body is None:
-        return False
-    return body.get("confirmed") is True
 
 
 def _not_found(error: Exception) -> HTTPException:

@@ -38,7 +38,8 @@ The SDK includes deterministic mock adapters for power control, health probes,
 remote sessions, and KVM-style screen/input flows. Mock adapters never perform
 real OS, network, keyboard, mouse, shutdown, reboot, or hardware actions.
 Dangerous mock actions such as `power_off`, `reboot`, `send_key`, and
-`send_macro` return `pending_confirmation` by default.
+`send_macro` create a pending action request first. The action runs only after
+the request is explicitly confirmed.
 
 ## Local Software Adapter
 
@@ -118,6 +119,11 @@ The server keeps only a token hash in memory, rate-limits failed auth attempts,
 and exposes non-secret security state at `/api/security/status`. The web panel
 and CLI show a warning when the server is bound outside `127.0.0.1`.
 
+Dangerous HTTP actions return a pending request id. Use
+`GET /api/actions/pending`, `POST /api/actions/{request_id}/confirm`, or
+`POST /api/actions/{request_id}/deny` to finish the lifecycle. The mobile UI
+shows pending actions with explicit Confirm and Deny buttons.
+
 ## Local Agent Heartbeat
 
 When the HTTP server is running, Machine Presence SDK writes a lightweight
@@ -173,6 +179,7 @@ machine_presence --config examples/machine_presence.toml tailscale-status home_p
 machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk
 machine_presence --config examples/machine_presence.toml reboot home_pc
+machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5
 machine_presence agent-status
 machine_presence autostart render-windows --config examples/current_pc.toml --port 8765
@@ -186,3 +193,5 @@ ruff check .
 Both version commands should print the `machine-presence` package version.
 Runtime actions append audit events to `.machine_presence/audit.jsonl` by default.
 Use `--audit-log <path>` to write or read a different JSONL audit file.
+Pending action requests are stored in `.machine_presence/action_requests.json`
+by default; use `--action-store <path>` to override that file.

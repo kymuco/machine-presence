@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -86,6 +87,52 @@ def test_console_cli_lists_and_opens_remote_session_profiles(tmp_path) -> None:
         opened.stdout
     )
     assert '"deep_link": "rustdesk://123456789"' in opened.stdout
+
+
+def test_console_cli_creates_and_confirms_pending_action_request(tmp_path) -> None:
+    audit_path = tmp_path / "audit.jsonl"
+    action_store = tmp_path / "actions.json"
+    requested = subprocess.run(
+        [
+            "machine_presence",
+            "--config",
+            "examples/machine_presence.toml",
+            "--audit-log",
+            str(audit_path),
+            "--action-store",
+            str(action_store),
+            "reboot",
+            "home_pc",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    request_result = json.loads(requested.stdout.splitlines()[1])
+    request_id = request_result["request_id"]
+    confirmed = subprocess.run(
+        [
+            "machine_presence",
+            "--config",
+            "examples/machine_presence.toml",
+            "--audit-log",
+            str(audit_path),
+            "--action-store",
+            str(action_store),
+            "confirm",
+            request_id,
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert "pending_confirmation\treboot\tHome PC: reboot requires explicit confirmation." in (
+        requested.stdout
+    )
+    assert request_id
+    assert "success\treboot\tHome PC mock reboot completed; state is booting." in confirmed.stdout
+    assert f'"request_id": "{request_id}"' in confirmed.stdout
 
 
 def test_cli_agent_status_reports_heartbeat_status(tmp_path, monkeypatch, capsys) -> None:
