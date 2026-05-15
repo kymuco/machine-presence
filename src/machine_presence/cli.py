@@ -29,6 +29,12 @@ from machine_presence.server.auth import (
     resolve_control_token,
     validate_serve_security,
 )
+from machine_presence.server.tokens import (
+    DEFAULT_CONTROL_TOKEN_BYTES,
+    DEFAULT_CONTROL_TOKEN_PATH,
+    generate_control_token,
+    write_control_token_file,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -102,6 +108,36 @@ def build_parser() -> argparse.ArgumentParser:
         help="Number of recent audit events to show.",
     )
 
+    token_parser = subparsers.add_parser("token", help="Manage local control tokens.")
+    token_subparsers = token_parser.add_subparsers(dest="token_command", required=True)
+    generate_parser = token_subparsers.add_parser(
+        "generate",
+        help="Generate a random control token.",
+    )
+    generate_parser.add_argument(
+        "--bytes",
+        type=int,
+        default=DEFAULT_CONTROL_TOKEN_BYTES,
+        help=(
+            "Random byte length before URL-safe encoding. "
+            f"Defaults to {DEFAULT_CONTROL_TOKEN_BYTES}."
+        ),
+    )
+    generate_parser.add_argument(
+        "--output",
+        help=f"Write token to a file, for example {DEFAULT_CONTROL_TOKEN_PATH}.",
+    )
+    generate_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite the output file if it already exists.",
+    )
+    generate_parser.add_argument(
+        "--show",
+        action="store_true",
+        help="Print the generated token even when --output is used.",
+    )
+
     agent_parser = subparsers.add_parser("agent-status", help="Show local heartbeat status.")
     agent_parser.add_argument(
         "--heartbeat-path",
@@ -167,6 +203,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Bearer token required for protected endpoints.",
     )
     serve_parser.add_argument(
+        "--token-file",
+        help="Read bearer token from a local file.",
+    )
+    serve_parser.add_argument(
         "--heartbeat-path",
         default=str(DEFAULT_HEARTBEAT_PATH),
         help="Path where serve writes heartbeat.json.",
@@ -195,6 +235,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "audit":
         return _show_audit(args, config_path)
+
+    if args.command == "token":
+        return _token_command(args)
 
     if args.command == "agent-status":
         return _agent_status(args)
@@ -258,6 +301,10 @@ def _add_autostart_render_args(command: argparse.ArgumentParser) -> None:
         "--executable",
         default="machine_presence",
         help="Executable used by the rendered autostart file.",
+    )
+    command.add_argument(
+        "--token-file",
+        help="Token file passed to machine_presence serve.",
     )
 
 
@@ -342,6 +389,29 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
     return 0
 
 
+def _token_command(args: argparse.Namespace) -> int:
+    if args.token_command == "generate":
+        return _generate_token(args)
+    _print_error(ValueError(f"Unknown token command: {args.token_command}"))
+    return 2
+
+
+def _generate_token(args: argparse.Namespace) -> int:
+    try:
+        token = generate_control_token(args.bytes)
+        if args.output:
+            path = write_control_token_file(args.output, token, overwrite=args.force)
+            print(f"Control token written to {path}")
+            if args.show:
+                print(token)
+        else:
+            print(token)
+    except ValueError as exc:
+        _print_error(exc)
+        return 2
+    return 0
+
+
 def _confirm_action(args: argparse.Namespace, config_path: str) -> int:
     try:
         service = MachinePresenceService.from_config(
@@ -377,6 +447,7 @@ def _render_autostart(args: argparse.Namespace) -> int:
             host=args.host,
             port=args.port,
             executable=args.executable,
+            token_file_path=args.token_file,
         )
         if args.autostart_command == "render-windows":
             output = render_windows_autostart(spec, task_name=args.task_name)
@@ -393,7 +464,11 @@ def _render_autostart(args: argparse.Namespace) -> int:
 
 
 def _serve(args: argparse.Namespace, config_path: str) -> int:
-    token = resolve_control_token(args.token)
+    try:
+        token = resolve_control_token(args.token, args.token_file)
+    except ValueError as exc:
+        _print_error(exc)
+        return 2
     try:
         validate_serve_security(args.host, token)
         service = MachinePresenceService.from_config(

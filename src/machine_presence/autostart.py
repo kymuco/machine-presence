@@ -17,6 +17,7 @@ class AutostartSpec:
     host: str = DEFAULT_AUTOSTART_HOST
     port: int = DEFAULT_AUTOSTART_PORT
     executable: str = DEFAULT_AUTOSTART_EXECUTABLE
+    token_file_path: str | Path | None = None
 
     def __post_init__(self) -> None:
         if not str(self.config_path).strip():
@@ -29,13 +30,21 @@ class AutostartSpec:
             raise ValueError("port must be between 1 and 65535")
         if not isinstance(self.executable, str) or not self.executable.strip():
             raise ValueError("executable must be a non-empty string")
+        if self.token_file_path is not None and not str(self.token_file_path).strip():
+            raise ValueError("token file path must be a non-empty string")
 
     @property
     def resolved_config_path(self) -> str:
         return str(Path(self.config_path).expanduser().resolve(strict=False))
 
+    @property
+    def resolved_token_file_path(self) -> str | None:
+        if self.token_file_path is None:
+            return None
+        return str(Path(self.token_file_path).expanduser().resolve(strict=False))
+
     def command_args(self) -> list[str]:
-        return [
+        args = [
             "serve",
             "--config",
             self.resolved_config_path,
@@ -44,6 +53,10 @@ class AutostartSpec:
             "--port",
             str(self.port),
         ]
+        token_file_path = self.resolved_token_file_path
+        if token_file_path is not None:
+            args.extend(["--token-file", token_file_path])
+        return args
 
 
 def render_windows_autostart(

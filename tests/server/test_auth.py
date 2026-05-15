@@ -45,6 +45,21 @@ def test_resolve_control_token_uses_environment(monkeypatch: pytest.MonkeyPatch)
     assert resolve_control_token(None) == "env-token"
 
 
+def test_resolve_control_token_uses_token_file(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    token_path = tmp_path / "control-token.txt"
+    token_path.write_text("file-token\n", encoding="utf-8")
+    monkeypatch.setenv("MACHINE_PRESENCE_CONTROL_TOKEN", "env-token")
+
+    assert resolve_control_token(None, token_path) == "file-token"
+
+
+def test_resolve_control_token_prefers_cli_over_token_file(tmp_path) -> None:
+    token_path = tmp_path / "control-token.txt"
+    token_path.write_text("file-token\n", encoding="utf-8")
+
+    assert resolve_control_token("cli-token", token_path) == "cli-token"
+
+
 def test_auth_config_hashes_token_without_storing_raw_value() -> None:
     auth = AuthConfig.from_token("dev-token")
 

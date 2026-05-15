@@ -24,6 +24,14 @@ machine_presence serve --config examples/machine_presence.toml
 machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
 
+`dev-token` РїРѕРґС…РѕРґРёС‚ С‚РѕР»СЊРєРѕ РґР»СЏ Р±С‹СЃС‚СЂРѕРіРѕ С‚РµСЃС‚Р°. Р”Р»СЏ СЂРµР°Р»СЊРЅРѕРіРѕ РґРѕСЃС‚СѓРїР°
+СЃРіРµРЅРµСЂРёСЂСѓР№С‚Рµ РґР»РёРЅРЅС‹Р№ token Рё С…СЂР°РЅРёС‚Рµ РµРіРѕ РІ Р»РѕРєР°Р»СЊРЅРѕРј С„Р°Р№Р»Рµ:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
 Если host не `127.0.0.1`, token обязателен. Без token сервер не стартует.
 
 ## Token auth
@@ -46,6 +54,9 @@ machine_presence serve --config examples/machine_presence.toml --token dev-token
 $env:MACHINE_PRESENCE_CONTROL_TOKEN = "dev-token"
 machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765
 ```
+
+Р”Р»СЏ РїРѕСЃС‚РѕСЏРЅРЅРѕРіРѕ Р·Р°РїСѓСЃРєР° РїСЂРµРґРїРѕС‡С‚РёС‚РµР»СЊРЅРµРµ `--token-file`, С‡С‚РѕР±С‹ token РЅРµ
+РїРѕРїР°РґР°Р» РІ history С€РµР»Р»Р° Рё autostart scripts.
 
 `/api/health` остается публичным, чтобы можно было быстро проверить доступность
 сервера. Остальные API endpoints требуют token, если token настроен.

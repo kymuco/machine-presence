@@ -36,6 +36,14 @@ control token:
 machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
 
+Р”Р»СЏ Р±С‹СЃС‚СЂРѕРіРѕ С‚РµСЃС‚Р° `dev-token` РЅРѕСЂРјР°Р»РµРЅ. Р”Р»СЏ СЂРµР°Р»СЊРЅРѕРіРѕ РґРѕСЃС‚СѓРїР° СЃ
+С‚РµР»РµС„РѕРЅР° Р»СѓС‡С€Рµ СЃРѕР·РґР°С‚СЊ token file:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
 С телефона откройте:
 
 ```text

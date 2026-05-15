@@ -17,9 +17,19 @@ python -m pip install -e ".[dev]"
 
 Запустите сервер:
 
-```powershell
+```bash
 machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
 ```
+
+`dev-token` подходит только для быстрого теста. Для регулярного доступа с
+телефона создайте отдельный token file:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Подробнее: `docs/10-production-token-setup.ru.md`.
 
 Откройте с телефона:
 

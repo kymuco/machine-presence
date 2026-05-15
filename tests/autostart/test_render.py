@@ -40,6 +40,25 @@ def test_systemd_renderer_quotes_paths_and_uses_user_service(tmp_path) -> None:
     assert "m" + "p " not in unit
 
 
+def test_autostart_renderers_can_include_token_file(tmp_path) -> None:
+    config_path = tmp_path / "current_pc.toml"
+    token_path = tmp_path / ".machine_presence" / "control-token.txt"
+    spec = AutostartSpec(
+        config_path=config_path,
+        host="192.0.2.10",
+        port=8765,
+        token_file_path=token_path,
+    )
+
+    windows_script = render_windows_autostart(spec)
+    systemd_unit = render_systemd_user_service(spec)
+
+    assert "--token-file" in windows_script
+    assert "control-token.txt" in windows_script
+    assert "--token-file" in systemd_unit
+    assert "control-token.txt" in systemd_unit
+
+
 def test_cli_renders_windows_autostart_script(capsys) -> None:
     exit_code = cli.main(
         [

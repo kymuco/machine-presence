@@ -24,6 +24,7 @@ Russian MVP documentation:
 - [Generic HTTP power adapter](docs/07-http-power-adapter.ru.md)
 - [Network health probes](docs/08-network-probes.ru.md)
 - [Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md)
+- [Production token setup](docs/10-production-token-setup.ru.md)
 
 ## MVP Status
 
@@ -71,6 +72,14 @@ adapters are left as commented examples.
 
 ```powershell
 machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
+```
+
+For real phone access, generate a long token and use `--token-file` instead of
+keeping the token in command history:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 If a specific overlay network client does not work, Machine Presence can still
@@ -188,8 +197,9 @@ Protected API endpoints require:
 Authorization: Bearer dev-token
 ```
 
-The server refuses to bind to `0.0.0.0` without a token. You can also provide
-the token through `MACHINE_PRESENCE_CONTROL_TOKEN`.
+The server refuses to bind to `0.0.0.0` without a token. You can pass a token
+with `--token`, read it from a local file with `--token-file`, or provide it
+through `MACHINE_PRESENCE_CONTROL_TOKEN`.
 The web panel keeps the token only in the current browser tab memory.
 The server keeps only a token hash in memory, rate-limits failed auth attempts,
 and exposes non-secret security state at `/api/security/status`. The web panel
@@ -257,6 +267,7 @@ machine_presence --config examples/machine_presence.toml open home_pc --profile 
 machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/network_probes.toml probe tcp_service
+machine_presence token generate --output .machine_presence/control-token.txt
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5

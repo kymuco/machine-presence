@@ -158,6 +158,42 @@ def test_console_cli_creates_and_confirms_pending_action_request(tmp_path) -> No
     assert f'"request_id": "{request_id}"' in confirmed.stdout
 
 
+def test_cli_token_generate_prints_token(capsys) -> None:
+    exit_code = cli.main(["token", "generate", "--bytes", "16"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert len(captured.out.strip()) >= 16
+    assert captured.err == ""
+
+
+def test_cli_token_generate_writes_token_file_without_printing_secret(tmp_path, capsys) -> None:
+    token_path = tmp_path / "control-token.txt"
+
+    exit_code = cli.main(["token", "generate", "--output", str(token_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert token_path.exists()
+    token = token_path.read_text(encoding="utf-8").strip()
+    assert len(token) >= 32
+    assert "Control token written to" in captured.out
+    assert token not in captured.out
+    assert captured.err == ""
+
+
+def test_cli_token_generate_rejects_existing_file(tmp_path, capsys) -> None:
+    token_path = tmp_path / "control-token.txt"
+    token_path.write_text("existing-token\n", encoding="utf-8")
+
+    exit_code = cli.main(["token", "generate", "--output", str(token_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 2
+    assert "already exists" in captured.err
+    assert token_path.read_text(encoding="utf-8") == "existing-token\n"
+
+
 def test_cli_agent_status_reports_heartbeat_status(tmp_path, monkeypatch, capsys) -> None:
     heartbeat_path = tmp_path / "heartbeat.json"
 

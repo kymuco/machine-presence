@@ -6,8 +6,11 @@ import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from fastapi import Header, HTTPException, status
+
+from machine_presence.server.tokens import read_control_token_file
 
 CONTROL_TOKEN_ENV = "MACHINE_PRESENCE_CONTROL_TOKEN"
 LOCAL_HOST = "127.0.0.1"
@@ -81,9 +84,14 @@ class FailedAuthRateLimiter:
         return float(self.clock())
 
 
-def resolve_control_token(cli_token: str | None) -> str | None:
+def resolve_control_token(
+    cli_token: str | None,
+    token_file: str | Path | None = None,
+) -> str | None:
     if cli_token:
         return cli_token
+    if token_file is not None:
+        return read_control_token_file(token_file)
     env_token = os.getenv(CONTROL_TOKEN_ENV)
     return env_token if env_token else None
 
@@ -94,7 +102,7 @@ def validate_serve_security(host: str, token: str | None) -> None:
     if not token:
         raise ValueError(
             "Control token is required when binding outside 127.0.0.1. "
-            f"Set {CONTROL_TOKEN_ENV} or pass --token."
+            f"Set {CONTROL_TOKEN_ENV}, pass --token, or pass --token-file."
         )
 
 
