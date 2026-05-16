@@ -109,6 +109,11 @@ http://192.0.2.10:8765
 4. Проверьте `current_pc`, status/probe, sessions, Tailscale status и audit log.
 5. Откройте Chrome Remote Desktop app и подключитесь к `home-pc`.
 
+Web UI автоматически обновляет heartbeat, статусы, pending actions и audit log
+примерно каждые 15 секунд. Auto refresh можно выключить переключателем вверху.
+Кнопка `Copy URL` копирует текущий адрес панели, а `Refresh Audit` теперь
+показывает время последнего обновления и количество выведенных событий.
+
 Machine Presence не заменяет Chrome Remote Desktop. Он показывает состояние,
 audit, profiles и локальный control-plane. Экран, мышь и клавиатура идут через
 Chrome Remote Desktop.

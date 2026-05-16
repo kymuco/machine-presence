@@ -45,6 +45,11 @@ button:active {
   transform: translateY(1px);
 }
 
+button:disabled {
+  cursor: progress;
+  opacity: 0.64;
+}
+
 button.primary,
 .actions button:first-child {
   border-color: var(--accent);
@@ -84,6 +89,29 @@ input {
 
 .topbar {
   margin-bottom: 16px;
+}
+
+.topbar-actions,
+.heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.toggle input {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
 }
 
 .eyebrow {
@@ -137,8 +165,13 @@ h3 {
   margin-top: 12px;
 }
 
+.agent-panel {
+  margin-top: 12px;
+}
+
 .token-panel p,
 .security-panel p,
+.agent-panel p,
 .machine-head p,
 .audit-item p {
   color: var(--muted);
@@ -150,6 +183,20 @@ h3 {
   grid-template-columns: 1fr auto auto;
   gap: 8px;
   width: 100%;
+}
+
+.panel-url-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+}
+
+.panel-url-row span {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .message {
@@ -182,9 +229,15 @@ h3 {
   margin: 20px 0 10px;
 }
 
-.section-heading span {
+.section-heading span,
+.last-updated {
   color: var(--muted);
   font-weight: 700;
+}
+
+.last-updated {
+  margin-top: 10px;
+  font-size: 0.85rem;
 }
 
 .machine-list,
@@ -256,11 +309,33 @@ h3 {
   font-weight: 750;
 }
 
-.session-buttons {
+.session-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 8px;
   width: 100%;
+}
+
+.session-profile {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: #fbfcfe;
+}
+
+.session-profile strong {
+  display: block;
+  color: var(--text);
+}
+
+.session-profile p {
+  color: var(--muted);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
 }
 
 .session-button {
@@ -320,10 +395,17 @@ h3 {
     flex-direction: column;
   }
 
+  .topbar-actions,
+  .heading-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .token-row,
+  .panel-url-row,
   .actions,
   .pending-item,
-  .session-buttons {
+  .session-profile {
     grid-template-columns: 1fr;
   }
 }

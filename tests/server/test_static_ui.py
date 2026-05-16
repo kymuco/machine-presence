@@ -19,6 +19,9 @@ def test_root_serves_mobile_web_panel() -> None:
     assert "/static/app.js" in response.text
     assert 'id="tokenInput"' in response.text
     assert 'id="securityBanner"' in response.text
+    assert 'id="autoRefreshToggle"' in response.text
+    assert 'id="agentSummary"' in response.text
+    assert 'id="copyPanelUrlButton"' in response.text
 
 
 def test_static_assets_are_served() -> None:
@@ -30,17 +33,22 @@ def test_static_assets_are_served() -> None:
     assert script.status_code == 200
     assert "window.confirm" in script.text
     assert "/api/security/status" in script.text
+    assert "/api/agent/heartbeat" in script.text
     assert "/api/actions/pending" in script.text
     assert "/tailscale-status" in script.text
+    assert "AUTO_REFRESH_MS" in script.text
+    assert "copyPanelUrl" in script.text
     assert "confirmPendingAction" in script.text
     assert "denyPendingAction" in script.text
     assert "/sessions" in script.text
+    assert "innerHTML" not in script.text
     assert "localStorage" not in script.text
     assert styles.status_code == 200
     assert "@media (max-width: 560px)" in styles.text
-    assert "session-buttons" in styles.text
+    assert "session-profile" in styles.text
     assert "security-banner" in styles.text
     assert "pending-item" in styles.text
+    assert "panel-url-row" in styles.text
 
 
 def _service() -> MachinePresenceService:

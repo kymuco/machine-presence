@@ -1,14 +1,26 @@
 (() => {
+  const AUTO_REFRESH_MS = 15000;
+
   let controlToken = "";
+  let autoRefreshTimer = null;
+  let authEnabled = false;
   const machinesById = new Map();
 
   const elements = {
+    agentDetails: document.querySelector("#agentDetails"),
+    agentSummary: document.querySelector("#agentSummary"),
     auditList: document.querySelector("#auditList"),
+    auditUpdated: document.querySelector("#auditUpdated"),
+    autoRefreshToggle: document.querySelector("#autoRefreshToggle"),
     clearTokenButton: document.querySelector("#clearTokenButton"),
+    copyPanelUrlButton: document.querySelector("#copyPanelUrlButton"),
     errorBox: document.querySelector("#errorBox"),
+    lastUpdated: document.querySelector("#lastUpdated"),
     machineCount: document.querySelector("#machineCount"),
     machines: document.querySelector("#machines"),
+    panelUrl: document.querySelector("#panelUrl"),
     pendingActions: document.querySelector("#pendingActions"),
+    pendingCount: document.querySelector("#pendingCount"),
     refreshAllButton: document.querySelector("#refreshAllButton"),
     refreshAuditButton: document.querySelector("#refreshAuditButton"),
     refreshPendingButton: document.querySelector("#refreshPendingButton"),
@@ -48,27 +60,57 @@
     screenshot: { method: "POST", path: (id) => `/api/machines/${id}/screenshot` },
   };
 
-  elements.applyTokenButton.addEventListener("click", () => {
+  elements.panelUrl.textContent = window.location.href;
+  elements.applyTokenButton.addEventListener("click", applyToken);
+  elements.clearTokenButton.addEventListener("click", clearToken);
+  elements.copyPanelUrlButton.addEventListener("click", copyPanelUrl);
+  elements.refreshAllButton.addEventListener("click", () =>
+    withBusy(elements.refreshAllButton, "Refreshing", () => loadAll())
+  );
+  elements.refreshAuditButton.addEventListener("click", () =>
+    withBusy(elements.refreshAuditButton, "Refreshing", () => loadAudit())
+  );
+  elements.refreshPendingButton.addEventListener("click", () =>
+    withBusy(elements.refreshPendingButton, "Refreshing", () => loadPendingActions())
+  );
+  elements.autoRefreshToggle.addEventListener("change", () => configureAutoRefresh());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && elements.autoRefreshToggle.checked) {
+      refreshDynamicData({ silent: true });
+    }
+  });
+
+  async function applyToken() {
     controlToken = elements.tokenInput.value.trim();
     elements.tokenInput.value = "";
     showResult(controlToken ? "Control token applied for this tab." : "Control token cleared.");
-    loadAll();
-  });
+    await loadAll();
+  }
 
-  elements.clearTokenButton.addEventListener("click", () => {
+  function clearToken() {
     controlToken = "";
     elements.tokenInput.value = "";
     showResult("Control token cleared.");
-  });
+  }
 
-  elements.refreshAllButton.addEventListener("click", loadAll);
-  elements.refreshAuditButton.addEventListener("click", loadAudit);
-  elements.refreshPendingButton.addEventListener("click", loadPendingActions);
+  async function copyPanelUrl() {
+    const url = window.location.href;
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        throw new Error("Clipboard API is unavailable.");
+      }
+      await navigator.clipboard.writeText(url);
+      showResult("Panel URL copied.");
+    } catch {
+      showResult(`Panel URL: ${url}`);
+    }
+  }
 
   async function loadAll() {
     clearError();
     try {
       await loadSecurityStatus();
+      await loadAgentHeartbeat({ allowAuthError: true });
       const machines = await apiRequest("/api/machines");
       renderMachines(machines);
       await Promise.all([
@@ -77,14 +119,51 @@
       ]);
       await loadPendingActions();
       await loadAudit();
+      markRefreshed("All data refreshed");
     } catch (error) {
       showError(error.message);
+    }
+  }
+
+  async function refreshDynamicData({ silent = false } = {}) {
+    if (document.hidden) {
+      return;
+    }
+    try {
+      await loadSecurityStatus();
+      if (authEnabled && !controlToken) {
+        renderAgentUnavailable("Enter a control token to read agent heartbeat.");
+        return;
+      }
+      await loadAgentHeartbeat({ allowAuthError: true });
+      await Promise.all([...machinesById.keys()].map((machineId) => refreshStatus(machineId)));
+      await loadPendingActions();
+      await loadAudit();
+      markRefreshed("Auto-refreshed");
+    } catch (error) {
+      if (!silent) {
+        showError(error.message);
+      }
     }
   }
 
   async function loadSecurityStatus() {
     const status = await apiRequest("/api/security/status", { omitAuth: true });
     renderSecurityStatus(status);
+  }
+
+  async function loadAgentHeartbeat({ allowAuthError = false } = {}) {
+    try {
+      const heartbeat = await apiRequest("/api/agent/heartbeat");
+      renderAgentHeartbeat(heartbeat);
+    } catch (error) {
+      if (allowAuthError && error.status === 401) {
+        renderAgentUnavailable("Enter a control token to read agent heartbeat.");
+        return;
+      }
+      renderAgentUnavailable(error.message);
+      throw error;
+    }
   }
 
   async function loadAudit() {
@@ -106,11 +185,12 @@
   }
 
   function renderSecurityStatus(status) {
+    authEnabled = Boolean(status.auth_enabled);
     const authText = status.auth_enabled ? "token auth enabled" : "token auth disabled";
     const bindText = `${status.bind_host}${status.public_bind ? " public bind" : " local bind"}`;
     const auditText = status.audit_enabled ? "audit enabled" : "audit disabled";
 
-    elements.securitySummary.textContent = `${bindText} · ${authText} · ${auditText}`;
+    elements.securitySummary.textContent = `${bindText} - ${authText} - ${auditText}`;
     renderChips(
       elements.securityDetails,
       [
@@ -132,6 +212,28 @@
     }
   }
 
+  function renderAgentHeartbeat(heartbeat) {
+    elements.agentSummary.textContent = `${heartbeat.status}: ${heartbeat.summary}`;
+    const details = [
+      `path=${heartbeat.path}`,
+      `age=${heartbeat.age_seconds ?? "unknown"}s`,
+    ];
+    if (heartbeat.heartbeat) {
+      details.push(
+        `host=${heartbeat.heartbeat.hostname}`,
+        `pid=${heartbeat.heartbeat.process_id}`,
+        `bind=${heartbeat.heartbeat.bind_host}:${heartbeat.heartbeat.port}`,
+        `uptime=${Math.round(heartbeat.heartbeat.uptime_seconds)}s`
+      );
+    }
+    renderChips(elements.agentDetails, details, "security-chip");
+  }
+
+  function renderAgentUnavailable(message) {
+    elements.agentSummary.textContent = message;
+    elements.agentDetails.replaceChildren();
+  }
+
   function renderMachines(machines) {
     elements.machines.replaceChildren();
     elements.machineCount.textContent = String(machines.length);
@@ -148,7 +250,9 @@
       card.querySelector('[data-field="sessions"]').textContent = "No session profiles";
 
       for (const button of card.querySelectorAll("[data-action]")) {
-        button.addEventListener("click", () => runAction(machine.id, button.dataset.action));
+        button.addEventListener("click", () =>
+          withBusy(button, "Working", () => runAction(machine.id, button.dataset.action))
+        );
       }
       elements.machines.append(card);
     }
@@ -200,23 +304,56 @@
     label.textContent = "Remote sessions";
     container.append(label);
 
-    const buttons = document.createElement("div");
-    buttons.className = "session-buttons";
+    const list = document.createElement("div");
+    list.className = "session-list";
     for (const profile of profiles) {
+      const item = document.createElement("article");
+      item.className = "session-profile";
+
+      const details = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = profile.label;
+      const meta = document.createElement("p");
+      meta.textContent = `${profile.id} - ${profile.type}`;
+      const target = document.createElement("p");
+      target.textContent = sessionTarget(profile);
+      details.append(title, meta, target);
+
       const button = document.createElement("button");
       button.type = "button";
       button.className = "session-button";
-      button.textContent = `${profile.label} (${profile.type})`;
-      button.addEventListener("click", () => openSessionProfile(machineId, profile.id));
-      buttons.append(button);
+      button.textContent = sessionButtonLabel(profile);
+      button.addEventListener("click", () =>
+        withBusy(button, "Opening", () => openSessionProfile(machineId, profile.id))
+      );
+
+      item.append(details, button);
+      list.append(item);
     }
-    container.append(buttons);
+    container.append(list);
+  }
+
+  function sessionTarget(profile) {
+    return profile.url || profile.target || profile.host || profile.instruction || "Configured";
+  }
+
+  function sessionButtonLabel(profile) {
+    if (profile.type === "instruction") {
+      return "Show";
+    }
+    return "Open";
   }
 
   async function runAction(machineId, actionName) {
     const config = actionMap[actionName];
     if (!config) {
       showError(`Unknown action: ${actionName}`);
+      return;
+    }
+
+    const machine = machinesById.get(machineId);
+    if (config.dangerous && !confirmDangerousAction(machine, actionName, config.risk)) {
+      showResult("Dangerous action request cancelled.");
       return;
     }
 
@@ -229,18 +366,19 @@
       if (action.result?.state) {
         updateState(machineId, action.result.state);
       }
-      if (
-        action.action_type === "open_remote_session" &&
-        action.result?.url &&
-        !action.result?.profile_id
-      ) {
-        window.open(action.result.url, "_blank", "noopener,noreferrer");
-      }
+      openActionTarget(action);
       await loadPendingActions();
       await loadAudit();
     } catch (error) {
       showError(error.message);
     }
+  }
+
+  function confirmDangerousAction(machine, actionName, risk) {
+    const label = machine ? machine.name : "this machine";
+    return window.confirm(
+      `${label}: request ${actionName} (${risk} risk)? The action will still require pending confirmation before execution.`
+    );
   }
 
   async function openSessionProfile(machineId, profileId) {
@@ -251,9 +389,20 @@
         { method: "POST" }
       );
       showAction(action);
+      openActionTarget(action);
       await loadAudit();
     } catch (error) {
       showError(error.message);
+    }
+  }
+
+  function openActionTarget(action) {
+    if (action.action_type !== "open_remote_session") {
+      return;
+    }
+    const target = action.result?.url || action.result?.deep_link;
+    if (target) {
+      window.open(target, "_blank", "noopener,noreferrer");
     }
   }
 
@@ -269,18 +418,50 @@
       headers["Content-Type"] = "application/json";
     }
 
-    const response = await fetch(path, {
-      method: options.method || "GET",
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
+    let response;
+    try {
+      response = await fetch(path, {
+        method: options.method || "GET",
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      });
+    } catch {
+      throw new Error("Cannot reach Machine Presence API from this browser tab.");
+    }
+
     const text = await response.text();
-    const data = text ? JSON.parse(text) : null;
+    const data = parseJsonResponse(text);
     if (!response.ok) {
       const detail = data && data.detail ? data.detail : response.statusText;
-      throw new Error(`${response.status}: ${detail}`);
+      const error = new Error(friendlyHttpError(response.status, detail));
+      error.status = response.status;
+      throw error;
     }
     return data;
+  }
+
+  function parseJsonResponse(text) {
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { detail: text };
+    }
+  }
+
+  function friendlyHttpError(status, detail) {
+    if (status === 401) {
+      return "Authentication failed. Enter the control token for this tab and try again.";
+    }
+    if (status === 429) {
+      return "Too many failed token attempts. Wait a moment and try again.";
+    }
+    if (status === 404) {
+      return `Not found: ${detail}`;
+    }
+    return `${status}: ${detail}`;
   }
 
   function updateState(machineId, state) {
@@ -292,9 +473,13 @@
 
   function showAction(action) {
     const lines = [
-      `${action.status} · ${action.action_type}`,
+      `${action.status} - ${action.action_type} - ${action.risk_level} risk`,
       action.summary,
       action.requires_confirmation ? "Confirmation required." : "",
+      action.result?.request_id ? `Request ID: ${action.result.request_id}` : "",
+      action.result?.instruction ? `Instruction: ${action.result.instruction}` : "",
+      action.result?.url ? `URL: ${action.result.url}` : "",
+      action.result?.deep_link ? `Deep link: ${action.result.deep_link}` : "",
       action.result ? JSON.stringify(action.result, null, 2) : "",
     ].filter(Boolean);
     showResult(lines.join("\n"));
@@ -302,20 +487,32 @@
 
   function renderAudit(events) {
     elements.auditList.replaceChildren();
+    elements.auditUpdated.textContent = `Updated ${formatTime(new Date())} - ${events.length} shown`;
+    if (!events.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No audit events yet";
+      elements.auditList.append(empty);
+      return;
+    }
+
     for (const event of events) {
       const item = document.createElement("article");
       item.className = "audit-item";
-      item.innerHTML = `
-        <strong>${event.machine_id} · ${event.action_type} · ${event.result_status}</strong>
-        <p>${event.timestamp}</p>
-        <p>${event.summary}</p>
-      `;
+      const title = document.createElement("strong");
+      title.textContent = `${event.machine_id} - ${event.action_type} - ${event.result_status}`;
+      const timestamp = document.createElement("p");
+      timestamp.textContent = event.timestamp;
+      const summary = document.createElement("p");
+      summary.textContent = event.summary;
+      item.append(title, timestamp, summary);
       elements.auditList.append(item);
     }
   }
 
   function renderPendingActions(actions) {
     elements.pendingActions.replaceChildren();
+    elements.pendingCount.textContent = `${actions.length} pending`;
     if (!actions.length) {
       const empty = document.createElement("p");
       empty.className = "empty-state";
@@ -330,12 +527,14 @@
 
       const details = document.createElement("div");
       const title = document.createElement("strong");
-      title.textContent = `${action.machine_id} · ${action.action_type} · ${action.risk_level}`;
+      title.textContent = `${action.machine_id} - ${action.action_type} - ${action.risk_level}`;
       const summary = document.createElement("p");
       summary.textContent = action.summary;
+      const requestId = document.createElement("p");
+      requestId.textContent = `Request ${action.request_id}`;
       const expires = document.createElement("p");
       expires.textContent = `Expires ${action.expires_at}`;
-      details.append(title, summary, expires);
+      details.append(title, summary, requestId, expires);
 
       const controls = document.createElement("div");
       controls.className = "pending-controls";
@@ -343,11 +542,15 @@
       confirmButton.type = "button";
       confirmButton.className = "danger";
       confirmButton.textContent = "Confirm";
-      confirmButton.addEventListener("click", () => confirmPendingAction(action));
+      confirmButton.addEventListener("click", () =>
+        withBusy(confirmButton, "Confirming", () => confirmPendingAction(action))
+      );
       const denyButton = document.createElement("button");
       denyButton.type = "button";
       denyButton.textContent = "Deny";
-      denyButton.addEventListener("click", () => denyPendingAction(action.request_id));
+      denyButton.addEventListener("click", () =>
+        withBusy(denyButton, "Denying", () => denyPendingAction(action.request_id))
+      );
       controls.append(confirmButton, denyButton);
 
       item.append(details, controls);
@@ -387,6 +590,50 @@
     }
   }
 
+  async function withBusy(button, busyText, callback) {
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = busyText;
+    try {
+      await callback();
+    } finally {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+
+  function configureAutoRefresh({ announce = true } = {}) {
+    if (autoRefreshTimer !== null) {
+      window.clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+    }
+    if (!elements.autoRefreshToggle.checked) {
+      if (announce) {
+        showResult("Auto refresh disabled.");
+      }
+      return;
+    }
+    autoRefreshTimer = window.setInterval(
+      () => refreshDynamicData({ silent: true }),
+      AUTO_REFRESH_MS
+    );
+    if (announce) {
+      showResult(`Auto refresh enabled every ${AUTO_REFRESH_MS / 1000}s.`);
+    }
+  }
+
+  function markRefreshed(prefix) {
+    elements.lastUpdated.textContent = `${prefix} at ${formatTime(new Date())}`;
+  }
+
+  function formatTime(value) {
+    return value.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
   function showResult(message) {
     elements.resultBox.textContent = message;
     elements.resultBox.classList.remove("hidden");
@@ -402,5 +649,6 @@
     elements.errorBox.classList.add("hidden");
   }
 
+  configureAutoRefresh({ announce: false });
   loadAll();
 })();

@@ -100,6 +100,12 @@ http://192.0.2.10:8765
 
 Введите token из `.machine_presence/control-token.txt`.
 
+UI держит token только в памяти текущей вкладки. Панель автоматически обновляет
+heartbeat, machine status, pending actions и audit log примерно каждые 15
+секунд. Если нужно остановить периодические запросы, выключите `Auto refresh`.
+`Refresh Audit` показывает время последнего обновления, чтобы было понятно,
+что кнопка действительно сработала.
+
 ## 8. Открыть remote desktop
 
 В Machine Presence UI откройте profile `Chrome Remote Desktop`. Он покажет

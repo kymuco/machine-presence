@@ -13,13 +13,23 @@
           <p class="eyebrow">Machine Presence SDK</p>
           <h1>Machine Control</h1>
         </div>
-        <button id="refreshAllButton" type="button">Refresh</button>
+        <div class="topbar-actions">
+          <label class="toggle">
+            <input id="autoRefreshToggle" type="checkbox" checked>
+            <span>Auto refresh</span>
+          </label>
+          <button id="refreshAllButton" type="button">Refresh</button>
+        </div>
       </header>
 
       <section class="panel token-panel" aria-labelledby="tokenHeading">
         <div>
           <h2 id="tokenHeading">Control Token</h2>
           <p>Kept only in this browser tab memory.</p>
+        </div>
+        <div class="panel-url-row">
+          <span id="panelUrl"></span>
+          <button id="copyPanelUrlButton" type="button">Copy URL</button>
         </div>
         <div class="token-row">
           <input
@@ -42,9 +52,17 @@
         </div>
         <div id="securityDetails" class="security-details"></div>
       </section>
+      <section class="panel agent-panel" aria-labelledby="agentHeading">
+        <div>
+          <h2 id="agentHeading">Agent</h2>
+          <p id="agentSummary">Loading heartbeat...</p>
+        </div>
+        <div id="agentDetails" class="security-details"></div>
+      </section>
 
       <section id="errorBox" class="message error hidden" role="alert"></section>
       <section id="resultBox" class="message hidden" aria-live="polite"></section>
+      <p id="lastUpdated" class="last-updated">Not refreshed yet</p>
 
       <section class="section-heading">
         <h2>Machines</h2>
@@ -54,13 +72,19 @@
 
       <section class="section-heading">
         <h2>Pending Actions</h2>
-        <button id="refreshPendingButton" type="button">Refresh Pending</button>
+        <div class="heading-actions">
+          <span id="pendingCount">0 pending</span>
+          <button id="refreshPendingButton" type="button">Refresh Pending</button>
+        </div>
       </section>
       <section id="pendingActions" class="pending-list" aria-live="polite"></section>
 
       <section class="section-heading">
         <h2>Audit</h2>
-        <button id="refreshAuditButton" type="button">Refresh Audit</button>
+        <div class="heading-actions">
+          <span id="auditUpdated">Not loaded</span>
+          <button id="refreshAuditButton" type="button">Refresh Audit</button>
+        </div>
       </section>
       <section id="auditList" class="audit-list" aria-live="polite"></section>
     </main>
@@ -83,10 +107,10 @@
           <button data-action="tailscale-status" type="button">Tailscale status</button>
           <button data-action="power-on" type="button">Power on</button>
           <button class="danger" data-action="power-off" data-risk="high" type="button">
-            Power off · high risk
+            Power off - high risk
           </button>
           <button class="danger" data-action="reboot" data-risk="high" type="button">
-            Reboot · high risk
+            Reboot - high risk
           </button>
           <button data-action="remote-session" type="button">Open remote session</button>
           <button data-action="screenshot" type="button">Screenshot</button>

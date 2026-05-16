@@ -238,6 +238,10 @@ The server keeps only a token hash in memory, rate-limits failed auth attempts,
 and exposes non-secret security state at `/api/security/status`. The web panel
 and CLI show a warning when the server is bound outside `127.0.0.1`.
 
+The mobile web panel auto-refreshes heartbeat, machine status, pending actions,
+and audit events. It also shows the current panel URL for copying to a phone and
+displays refresh timestamps so manual audit refreshes are visible.
+
 Dangerous HTTP actions return a pending request id. Use
 `GET /api/actions/pending`, `POST /api/actions/{request_id}/confirm`, or
 `POST /api/actions/{request_id}/deny` to finish the lifecycle. The mobile UI
