@@ -13,6 +13,8 @@ All notable changes to Machine Presence SDK are tracked here.
   security banner.
 - Phone UX panel with live API connection status, best phone URL/path, and
   package-local QR SVG generation.
+- Doctor token-hygiene checks that warn about direct `--token` use and
+  short/placeholder control tokens without printing the raw secret.
 
 ## 0.1.0 - MVP
 

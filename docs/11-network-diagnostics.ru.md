@@ -1,21 +1,20 @@
 # Network diagnostics
 
-PR22 добавляет две команды для отладки доступа с телефона:
+Этот документ описывает две диагностические команды для доступа с телефона:
 
 ```bash
 machine_presence network-info
-machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Цель этих команд — не настраивать сеть автоматически, а честно показать, что SDK
-видит на текущем ПК: LAN IP, Tailscale IP, выбранный bind host, token-настройки,
-порт, audit log, heartbeat, базовую валидность config и готовность remote
-session profiles.
+Они не настраивают сеть автоматически. Их задача - показать, что SDK видит на
+текущем ПК, и подсказать безопасный следующий шаг: LAN/Tailscale IP, bind host,
+token-настройки, port, audit log, heartbeat, config и remote session profiles.
 
 ## network-info
 
-Команда показывает hostname, LAN IPv4 и Tailscale IPv4, если локальный
-`tailscale` CLI доступен:
+`network-info` показывает hostname, LAN IPv4, Tailscale IPv4 и рекомендуемый
+bind host:
 
 ```bash
 machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
@@ -28,15 +27,15 @@ Tailscale-адресе:
 machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Это лучше, чем `--host 0.0.0.0`, потому что server слушает только выбранный
-приватный интерфейс, а не все сетевые интерфейсы ПК.
+Это безопаснее, чем `--host 0.0.0.0`: server слушает выбранный приватный
+интерфейс, а не все сетевые интерфейсы ПК.
 
 Если Tailscale IP не найден, команда использует LAN IPv4 как fallback. Для
 доступа из другого города LAN IP обычно бесполезен без VPN/overlay-сети.
 
 ## doctor
 
-Команда `doctor` проверяет предполагаемый запуск server:
+`doctor` проверяет предполагаемый запуск server:
 
 ```bash
 machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
@@ -45,13 +44,17 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 Проверки:
 
 - config загружается;
-- open/non-local bind защищён control token;
-- `0.0.0.0` помечается high-risk предупреждением и требует
-  `--allow-public-bind` при реальном `serve`;
-- порт выглядит доступным для bind;
+- adapter registry создается без ошибок;
+- non-local bind защищен control token;
+- token читается из безопасного источника;
+- короткие или тестовые token вроде `dev-token` помечаются warning;
+- прямой `--token` помечается warning для постоянного доступа;
+- `0.0.0.0` помечается high-risk и при реальном `serve` требует
+  `--allow-public-bind`;
+- port выглядит доступным для bind;
 - audit directory writable;
 - heartbeat свежий, старый или отсутствует;
-- Tailscale CLI/IP доступен или нет;
+- Tailscale CLI/IP доступен или недоступен;
 - remote session profiles есть для машин с `remote_session`;
 - Chrome Remote Desktop profile есть, если config объявляет такой phone-control
   flow в metadata.
@@ -60,18 +63,18 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 
 - `ok`, если блокирующих проблем и предупреждений нет;
 - `warning`, если есть вещи, которые нужно проверить вручную;
-- `failed`, если есть блокирующая проблема, например open bind без token.
+- `failed`, если есть блокирующая проблема, например non-local bind без token.
 
-Начиная с PR28, `doctor` также печатает actionable строки:
+Команда печатает actionable строки `fix`:
 
 ```text
 fix	security	machine_presence token generate --output .machine_presence/control-token.txt
 fix	bind_host	Prefer this serve command when the address is reachable from your phone: machine_presence serve ...
 ```
 
-Эти строки не выполняются автоматически. Это подсказки, которые можно
-скопировать, проверить и выполнить вручную. В JSON-строке в конце отчёта те же
-подсказки доступны в поле `recommendations`.
+Эти строки не выполняются автоматически. Их можно скопировать, проверить и
+выполнить вручную. Последняя строка вывода содержит JSON-отчет с теми же
+проверками и recommendations.
 
 Exit code:
 
@@ -80,7 +83,7 @@ Exit code:
 
 ## Практический безопасный запуск
 
-1. Сгенерировать token:
+1. Сгенерировать token file:
 
 ```bash
 machine_presence token generate --output .machine_presence/control-token.txt
@@ -110,5 +113,5 @@ machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.1
 http://192.0.2.10:8765
 ```
 
-Не пробрасывайте этот порт напрямую в интернет. Для доступа из другого города
+Не пробрасывайте этот port напрямую в интернет. Для доступа из другого города
 используйте Tailscale, ZeroTier, WireGuard или другой приватный канал.

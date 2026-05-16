@@ -20,6 +20,7 @@ from machine_presence.runtime import (
     read_heartbeat_status,
 )
 from machine_presence.server.auth import (
+    CONTROL_TOKEN_ENV,
     is_public_bind,
     is_wildcard_bind,
     resolve_control_token,
@@ -30,6 +31,8 @@ from machine_presence.server.tokens import DEFAULT_CONTROL_TOKEN_PATH
 CHECK_OK = "ok"
 CHECK_WARNING = "warning"
 CHECK_FAILED = "failed"
+MIN_RECOMMENDED_TOKEN_LENGTH = 32
+PLACEHOLDER_TOKENS = frozenset({"dev-token", "secret-token", "changeme", "change-me"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +102,7 @@ def run_connectivity_doctor(
         _check_remote_profiles(config_path),
         _check_phone_control_profile(config_path),
         _check_security(host=host, token=token, token_file=token_file),
+        _check_token_hygiene(host=host, token=token, token_file=token_file),
         _check_bind_host(host, port, network, config_path=config_path, token_file=token_file),
         _check_port(host, port, port_checker),
         _check_audit_writable(config_path, audit_log_path),
@@ -324,6 +328,93 @@ def _check_security(
     )
 
 
+def _check_token_hygiene(
+    *,
+    host: str,
+    token: str | None,
+    token_file: str | Path | None,
+) -> DiagnosticCheck:
+    token_source = _token_source(token, token_file)
+    try:
+        resolved_token = resolve_control_token(token, token_file)
+    except ValueError as exc:
+        return DiagnosticCheck(
+            name="token_hygiene",
+            status=CHECK_FAILED,
+            summary=f"Could not inspect control token hygiene: {exc}",
+            details={"token_source": token_source, "token_file": _display_token_file(token_file)},
+            recommendations=(
+                _token_generate_command(token_file),
+                "Rerun doctor with --token-file pointing to the generated token file.",
+            ),
+        )
+
+    if not is_public_bind(host) and not resolved_token:
+        return DiagnosticCheck(
+            name="token_hygiene",
+            status=CHECK_OK,
+            summary="No control token is required for local-only bind.",
+            details={"host": host, "token_source": "none"},
+        )
+
+    if not resolved_token:
+        return DiagnosticCheck(
+            name="token_hygiene",
+            status=CHECK_FAILED,
+            summary="No control token is configured for a non-local bind.",
+            details={"host": host, "token_source": "none"},
+            recommendations=(
+                _token_generate_command(token_file),
+                "Use --token-file with both doctor and serve for phone access.",
+            ),
+        )
+
+    findings: list[str] = []
+    recommendations: list[str] = []
+    strength = "recommended"
+
+    if token_source == "cli":
+        findings.append("control token was provided directly on the command line")
+        recommendations.append(
+            "Prefer --token-file for real phone access so the raw token is not kept "
+            "in shell history or autostart definitions."
+        )
+
+    if _is_weak_or_placeholder_token(resolved_token):
+        strength = "weak_or_placeholder"
+        findings.append("control token looks short or placeholder-like")
+        recommendations.append(
+            "Generate a production token file: "
+            f"{_token_generate_command(token_file)}"
+        )
+
+    if findings:
+        return DiagnosticCheck(
+            name="token_hygiene",
+            status=CHECK_WARNING,
+            summary="Control token is configured, but token hygiene should be improved.",
+            details={
+                "host": host,
+                "token_source": token_source,
+                "token_file": _display_token_file(token_file),
+                "token_strength": strength,
+            },
+            recommendations=tuple(recommendations),
+        )
+
+    return DiagnosticCheck(
+        name="token_hygiene",
+        status=CHECK_OK,
+        summary="Control token source and strength look suitable for phone access.",
+        details={
+            "host": host,
+            "token_source": token_source,
+            "token_file": _display_token_file(token_file),
+            "token_strength": strength,
+        },
+    )
+
+
 def _check_bind_host(
     host: str,
     port: int,
@@ -538,6 +629,31 @@ def _serve_command(
 
 def _doctor_command(config_path: str | Path) -> str:
     return _display_command(["machine_presence", "doctor", "--config", str(config_path)])
+
+
+def _token_source(token: str | None, token_file: str | Path | None) -> str:
+    if token:
+        return "cli"
+    if token_file is not None:
+        return "file"
+    return "environment" if _has_control_token_environment() else "none"
+
+
+def _has_control_token_environment() -> bool:
+    import os
+
+    return bool(os.getenv(CONTROL_TOKEN_ENV))
+
+
+def _display_token_file(token_file: str | Path | None) -> str | None:
+    return str(token_file) if token_file is not None else None
+
+
+def _is_weak_or_placeholder_token(token: str) -> bool:
+    normalized = token.strip().lower()
+    if normalized in PLACEHOLDER_TOKENS:
+        return True
+    return len(token.strip()) < MIN_RECOMMENDED_TOKEN_LENGTH
 
 
 def _next_port(port: int) -> int:
