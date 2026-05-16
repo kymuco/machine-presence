@@ -47,14 +47,35 @@ def test_server_version_uses_package_version() -> None:
 def test_release_docs_are_present_and_point_to_happy_path() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    docs_index = (ROOT / "docs" / "README.ru.md").read_text(encoding="utf-8")
     checklist = (ROOT / "docs" / "14-mvp-release-checklist.ru.md").read_text(
         encoding="utf-8"
     )
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
 
     assert "machine_presence init current-pc" in readme
+    assert "docs/README.ru.md" in readme
     assert "docs/14-mvp-release-checklist.ru.md" in readme
+    assert "Что работает сейчас" in docs_index
+    assert "Что требует железа" in docs_index
     assert "## 0.1.0 - MVP" in changelog
     assert "machine_presence init current-pc" in checklist
+    assert (
+        "machine_presence --config examples/machine_presence.toml presence mock_server"
+        in checklist
+    )
     assert "python -m pip wheel . --no-deps -w dist-smoke" in checklist
     assert "dist-smoke/" in gitignore
+
+
+def test_ci_workflow_runs_release_gate() -> None:
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+
+    assert "ubuntu-latest" in workflow
+    assert "windows-latest" in workflow
+    assert '"3.11"' in workflow
+    assert '"3.12"' in workflow
+    assert 'python -m pip install -e ".[dev]"' in workflow
+    assert "ruff check ." in workflow
+    assert "pytest" in workflow
+    assert "python -m pip wheel . --no-deps -w dist-smoke" in workflow

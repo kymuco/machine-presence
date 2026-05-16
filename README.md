@@ -38,6 +38,7 @@ Open the printed URL from the phone and enter the token from
 Russian MVP documentation:
 
 - [Changelog](CHANGELOG.md)
+- [Documentation index](docs/README.ru.md)
 - [MVP overview](docs/01-mvp-overview.ru.md)
 - [Phone control setup](docs/02-phone-control-setup.ru.md)
 - [Security model](docs/03-security-model.ru.md)
@@ -342,6 +343,9 @@ newest interpreter versions.
 ```powershell
 python -m pip install -e ".[dev]"
 ```
+
+CI runs the release gate on Linux and Windows for Python 3.11 and 3.12:
+`ruff check .`, `pytest`, and a wheel smoke build.
 
 ## Verification
 

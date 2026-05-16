@@ -16,7 +16,8 @@ machine_presence serve --config .machine_presence/current_pc.toml --host 192.0.2
 ```
 
 После этого пользователь открывает web UI с телефона через приватный адрес и
-видит current PC, local health, heartbeat, remote session profiles и audit log.
+видит current PC, local health, unified presence, heartbeat, remote session
+profiles и audit log.
 
 ## Pre-release checks
 
@@ -43,6 +44,7 @@ machine_presence --version
 python -m machine_presence --version
 machine_presence init current-pc --output .machine_presence/smoke-current_pc.toml --token-file .machine_presence/smoke-control-token.txt --force
 machine_presence doctor --config .machine_presence/smoke-current_pc.toml --host 127.0.0.1 --port 8765 --token-file .machine_presence/smoke-control-token.txt
+machine_presence --config examples/machine_presence.toml presence mock_server
 machine_presence serve --config .machine_presence/smoke-current_pc.toml --host 127.0.0.1 --port 8765 --token-file .machine_presence/smoke-control-token.txt
 ```
 
@@ -52,9 +54,10 @@ control token и `--allow-public-bind`.
 
 ## Документация
 
-Проверьте, что README ведёт пользователя к:
+Проверьте, что README ведет пользователя к:
 
 - `machine_presence init current-pc`;
+- `docs/README.ru.md`;
 - `docs/12-zero-to-phone-control.ru.md`;
 - `docs/13-current-pc-init-wizard.ru.md`;
 - `docs/11-network-diagnostics.ru.md`;
@@ -67,8 +70,8 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 Перед релизом должно оставаться верным:
 
 - CLI alias `mp` не добавлен;
-- open/non-local bind без token запрещён;
-- `serve --host 0.0.0.0` без `--allow-public-bind` запрещён;
+- open/non-local bind без token запрещен;
+- `serve --host 0.0.0.0` без `--allow-public-bind` запрещен;
 - raw token не пишется в generated config;
 - control token можно ротировать через `machine_presence token rotate` с backup
   старого token;
@@ -77,7 +80,7 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
   использует raw token для каждого API-запроса;
 - dangerous actions идут через pending confirmation;
 - real shutdown/reboot/power actions не включены по умолчанию;
-- docs не советуют пробрасывать порт напрямую в интернет.
+- docs не советуют пробрасывать port напрямую в интернет.
 
 ## MVP boundary
 
@@ -85,6 +88,7 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 
 - mock machines;
 - current-PC local software health;
+- unified presence status;
 - heartbeat;
 - phone web UI;
 - remote session profiles;
@@ -101,11 +105,20 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 - HDMI/KVM capture;
 - восстановление доступа, если ОС или remote desktop client не загрузились.
 
+## CI
+
+GitHub Actions выполняет release gate на Linux и Windows для Python 3.11 и 3.12:
+
+- install `.[dev]`;
+- `ruff check .`;
+- `pytest`;
+- `python -m pip wheel . --no-deps -w dist-smoke`.
+
 ## После 0.1.0
 
 Следующие релизы лучше планировать вокруг реальной пользы:
 
-- QR-code и better phone handoff;
 - better token refresh/revoke UX;
-- smarter state evidence model;
-- first polished hardware flow: Wake-on-LAN, smart plug, JetKVM, PiKVM или HTTP relay.
+- polished phone UX;
+- real hardware flow: Wake-on-LAN, smart plug, JetKVM, PiKVM или HTTP relay;
+- installer/tray app, если ручной запуск станет главным препятствием.
