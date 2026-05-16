@@ -72,6 +72,8 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 - control token можно ротировать через `machine_presence token rotate` с backup
   старого token;
 - web UI не использует `localStorage` для token;
+- web UI обменивает raw control token на short-lived session token и не
+  использует raw token для каждого API-запроса;
 - dangerous actions идут через pending confirmation;
 - real shutdown/reboot/power actions не включены по умолчанию;
 - docs не советуют пробрасывать порт напрямую в интернет.
@@ -103,6 +105,6 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 Следующие релизы лучше планировать вокруг реальной пользы:
 
 - QR-code и better phone handoff;
-- short-lived UI session token;
+- better token refresh/revoke UX;
 - smarter state evidence model;
 - first polished hardware flow: Wake-on-LAN, smart plug, JetKVM, PiKVM или HTTP relay.

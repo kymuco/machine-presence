@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from pydantic import BaseModel, Field
 
 from machine_presence.core import (
     DomainValidationError,
@@ -11,8 +12,17 @@ from machine_presence.core import (
     RemoteSessionProfile,
 )
 from machine_presence.runtime import ActionRequest, HeartbeatStatus, MachinePresenceService
-from machine_presence.server.auth import AuthConfig, FailedAuthRateLimiter, require_bearer_token
+from machine_presence.server.auth import (
+    AuthConfig,
+    FailedAuthRateLimiter,
+    SessionTokenStore,
+    require_bearer_token,
+)
 from machine_presence.server.auth import security_status as build_security_status
+
+
+class AuthSessionRequest(BaseModel):
+    control_token: str = Field(min_length=1)
 
 
 def register_routes(app: FastAPI) -> None:
@@ -21,12 +31,43 @@ def register_routes(app: FastAPI) -> None:
         return {"status": "ok"}
 
     @app.get("/api/security/status")
-    def security_status(request: Request) -> dict[str, bool | str]:
+    def security_status(request: Request) -> dict[str, bool | int | str]:
         return build_security_status(
             auth_config=_auth_config(request),
             bind_host=request.app.state.bind_host,
             audit_enabled=request.app.state.audit_enabled,
+            session_ttl_seconds=_auth_session_store(request).ttl_seconds,
         )
+
+    @app.post("/api/auth/session")
+    def issue_auth_session(
+        payload: AuthSessionRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        auth_config = _auth_config(request)
+        if not auth_config.enabled:
+            return {
+                "auth_enabled": False,
+                "token_type": "Bearer",
+                "session_token": "",
+                "expires_at": None,
+                "expires_in_seconds": 0,
+            }
+
+        client_id = _client_id(request)
+        rate_limiter = _auth_rate_limiter(request)
+        if rate_limiter.is_limited(client_id):
+            raise _auth_error(status.HTTP_429_TOO_MANY_REQUESTS)
+
+        if not auth_config.verify(payload.control_token):
+            rate_limiter.record_failure(client_id)
+            raise _auth_error(status.HTTP_401_UNAUTHORIZED)
+
+        rate_limiter.record_success(client_id)
+        session = _auth_session_store(request).issue()
+        response = session.to_dict()
+        response["auth_enabled"] = True
+        return response
 
     @app.get("/api/agent/heartbeat", dependencies=[Depends(_auth_dependency)])
     def agent_heartbeat(request: Request) -> dict[str, Any]:
@@ -131,6 +172,7 @@ def _auth_dependency(
         authorization=authorization,
         client_id=_client_id(request),
         rate_limiter=_auth_rate_limiter(request),
+        session_store=_auth_session_store(request),
     )
 
 
@@ -144,6 +186,10 @@ def _auth_config(request: Request) -> AuthConfig:
 
 def _auth_rate_limiter(request: Request) -> FailedAuthRateLimiter:
     return request.app.state.auth_rate_limiter
+
+
+def _auth_session_store(request: Request) -> SessionTokenStore:
+    return request.app.state.auth_session_store
 
 
 def _client_id(request: Request) -> str:
@@ -174,3 +220,7 @@ def _action_to_dict(action: MachineAction) -> dict[str, Any]:
 
 def _not_found(error: Exception) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+
+
+def _auth_error(status_code: int) -> HTTPException:
+    return HTTPException(status_code=status_code, detail="Authentication failed.")

@@ -43,6 +43,22 @@ machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.1
 `--token` все еще поддерживается для быстрых тестов, но для постоянного запуска
 лучше `--token-file`, чтобы token не попадал в shell history и autostart scripts.
 
+## UI session token
+
+Web UI не использует raw control token для каждого API-запроса. После ввода
+control token браузер вызывает:
+
+```text
+POST /api/auth/session
+```
+
+Server возвращает short-lived session token на 30 минут. UI держит этот session
+token только в memory текущей вкладки. После обновления страницы, истечения
+session token или перезапуска server control token нужно ввести снова.
+
+Прямые API-клиенты все еще могут передавать control token как bearer token, но
+для browser UI нормальный путь - обмен control token на session token.
+
 ## Ротация token
 
 Если token мог утечь, замените его через отдельную команду ротации:

@@ -75,9 +75,21 @@ server-side audit event; сам доступ к control API продолжает
 
 ## Web UI token handling
 
-Mobile web UI не сохраняет token в `localStorage`. Token держится только в
-memory JS runtime текущей вкладки. После обновления страницы token нужно ввести
-снова.
+Mobile web UI не сохраняет token в `localStorage`. Пользователь вводит raw
+control token только в поле входа, после чего UI вызывает:
+
+```text
+POST /api/auth/session
+```
+
+Server проверяет control token и возвращает short-lived session token. По
+умолчанию session token живет 30 минут. После этого web UI использует именно
+session token в `Authorization: Bearer ...`, а raw control token не хранится в
+JS-состоянии и не используется для каждого API-запроса.
+
+Session token держится только в memory JS runtime текущей вкладки. После
+обновления страницы, истечения session token или перезапуска server token нужно
+ввести снова. Refresh/revoke endpoint не добавлен в этот PR.
 
 ## Confirmation policy
 
@@ -137,6 +149,8 @@ GET /api/security/status
 - `bind_host`;
 - `public_bind`;
 - `token_required`;
+- `session_tokens_enabled`;
+- `session_ttl_seconds`;
 - `audit_enabled`.
 
 Mobile web UI показывает security status и warning banner, если server запущен вне `127.0.0.1`, например на `0.0.0.0`. CLI также печатает warning при таком запуске:

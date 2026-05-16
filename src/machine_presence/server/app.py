@@ -21,7 +21,7 @@ from machine_presence.runtime import (
     MachinePresenceService,
     read_heartbeat_status,
 )
-from machine_presence.server.auth import AuthConfig, FailedAuthRateLimiter
+from machine_presence.server.auth import AuthConfig, FailedAuthRateLimiter, SessionTokenStore
 from machine_presence.server.routes import register_routes
 
 
@@ -31,6 +31,7 @@ def create_app(
     token: str | None = None,
     bind_host: str = "127.0.0.1",
     auth_rate_limiter: FailedAuthRateLimiter | None = None,
+    auth_session_store: SessionTokenStore | None = None,
     heartbeat_config: HeartbeatRuntimeConfig | None = None,
     heartbeat_status_reader: Callable[[], HeartbeatStatus] | None = None,
 ) -> FastAPI:
@@ -42,6 +43,7 @@ def create_app(
     app.state.machine_presence_service = service
     app.state.auth_config = AuthConfig.from_token(token)
     app.state.auth_rate_limiter = auth_rate_limiter or FailedAuthRateLimiter()
+    app.state.auth_session_store = auth_session_store or SessionTokenStore()
     app.state.bind_host = bind_host
     app.state.audit_enabled = service.audit_enabled
     app.state.heartbeat_path = (

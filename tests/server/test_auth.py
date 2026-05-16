@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from machine_presence.server.auth import (
     AuthConfig,
     FailedAuthRateLimiter,
+    SessionTokenStore,
     is_public_bind,
     require_bearer_token,
     resolve_control_token,
@@ -68,6 +69,47 @@ def test_auth_config_hashes_token_without_storing_raw_value() -> None:
     assert auth.verify("wrong-token") is False
     assert not hasattr(auth, "token")
     assert "dev-token" not in repr(auth)
+
+
+def test_session_token_store_issues_verifies_and_expires_token() -> None:
+    now = 100.0
+
+    def clock() -> float:
+        return now
+
+    store = SessionTokenStore(
+        ttl_seconds=60,
+        clock=clock,
+        token_factory=lambda: "session-secret",
+    )
+
+    session = store.issue()
+
+    assert session.session_token == "session-secret"
+    assert session.expires_in_seconds == 60
+    assert session.expires_at.isoformat() == "1970-01-01T00:02:40+00:00"
+    assert "session-secret" not in repr(session)
+    assert store.verify("session-secret") is True
+    assert store.verify("wrong-secret") is False
+
+    now = 161.0
+    assert store.verify("session-secret") is False
+
+
+def test_require_bearer_token_accepts_unexpired_session_token() -> None:
+    auth = AuthConfig.from_token("dev-token")
+    store = SessionTokenStore(
+        ttl_seconds=60,
+        clock=lambda: 100.0,
+        token_factory=lambda: "session-secret",
+    )
+    session = store.issue()
+
+    require_bearer_token(
+        auth,
+        authorization=f"Bearer {session.session_token}",
+        session_store=store,
+    )
 
 
 def test_failed_auth_rate_limiter_blocks_repeated_failures() -> None:

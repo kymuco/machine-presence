@@ -1,7 +1,8 @@
 (() => {
   const AUTO_REFRESH_MS = 15000;
 
-  let controlToken = "";
+  let sessionToken = "";
+  let sessionExpiresAtMs = 0;
   let autoRefreshTimer = null;
   let authEnabled = false;
   const machinesById = new Map();
@@ -81,16 +82,41 @@
   });
 
   async function applyToken() {
-    controlToken = elements.tokenInput.value.trim();
+    const controlToken = elements.tokenInput.value.trim();
     elements.tokenInput.value = "";
-    showResult(controlToken ? "Control token applied for this tab." : "Control token cleared.");
-    await loadAll();
+    if (!authEnabled) {
+      clearSessionToken();
+      showResult("Token auth is disabled on this server.");
+      await loadAll();
+      return;
+    }
+    if (!controlToken) {
+      clearSessionToken();
+      showResult("Session token cleared.");
+      await loadAll();
+      return;
+    }
+
+    try {
+      clearError();
+      const session = await apiRequest("/api/auth/session", {
+        method: "POST",
+        body: { control_token: controlToken },
+        omitAuth: true,
+      });
+      applySessionToken(session);
+      showResult(`Session token issued. Expires ${sessionExpiryText()}.`);
+      await loadAll();
+    } catch (error) {
+      clearSessionToken();
+      showError(error.message);
+    }
   }
 
   function clearToken() {
-    controlToken = "";
+    clearSessionToken();
     elements.tokenInput.value = "";
-    showResult("Control token cleared.");
+    showResult("Session token cleared.");
   }
 
   async function copyPanelUrl() {
@@ -110,6 +136,15 @@
     clearError();
     try {
       await loadSecurityStatus();
+      if (authEnabled && !hasActiveSessionToken()) {
+        renderAgentUnavailable("Enter a control token to issue a session token.");
+        renderMachines([]);
+        renderPendingActions([]);
+        renderAudit([]);
+        showResult("Enter the control token to start a 30-minute UI session.");
+        markRefreshed("Waiting for session token");
+        return;
+      }
       await loadAgentHeartbeat({ allowAuthError: true });
       const machines = await apiRequest("/api/machines");
       renderMachines(machines);
@@ -131,8 +166,8 @@
     }
     try {
       await loadSecurityStatus();
-      if (authEnabled && !controlToken) {
-        renderAgentUnavailable("Enter a control token to read agent heartbeat.");
+      if (authEnabled && !hasActiveSessionToken()) {
+        renderAgentUnavailable("Enter a control token to issue a session token.");
         return;
       }
       await loadAgentHeartbeat({ allowAuthError: true });
@@ -158,7 +193,7 @@
       renderAgentHeartbeat(heartbeat);
     } catch (error) {
       if (allowAuthError && error.status === 401) {
-        renderAgentUnavailable("Enter a control token to read agent heartbeat.");
+        renderAgentUnavailable("Enter a control token to issue a session token.");
         return;
       }
       renderAgentUnavailable(error.message);
@@ -191,12 +226,16 @@
     const auditText = status.audit_enabled ? "audit enabled" : "audit disabled";
 
     elements.securitySummary.textContent = `${bindText} - ${authText} - ${auditText}`;
+    const sessionText = status.session_tokens_enabled
+      ? `session_ttl=${Math.round(status.session_ttl_seconds / 60)}m`
+      : "session_tokens=disabled";
     renderChips(
       elements.securityDetails,
       [
         `bind=${status.bind_host}`,
         `auth=${status.auth_enabled ? "enabled" : "disabled"}`,
         `token_required=${status.token_required ? "yes" : "no"}`,
+        sessionText,
         `audit=${status.audit_enabled ? "enabled" : "disabled"}`,
       ],
       "security-chip"
@@ -408,8 +447,8 @@
 
   async function apiRequest(path, options = {}) {
     const headers = { Accept: "application/json" };
-    if (controlToken) {
-      headers.Authorization = `Bearer ${controlToken}`;
+    if (hasActiveSessionToken()) {
+      headers.Authorization = `Bearer ${sessionToken}`;
     }
     if (options.omitAuth) {
       delete headers.Authorization;
@@ -453,7 +492,8 @@
 
   function friendlyHttpError(status, detail) {
     if (status === 401) {
-      return "Authentication failed. Enter the control token for this tab and try again.";
+      clearSessionToken();
+      return "Authentication failed or the session expired. Enter the control token again.";
     }
     if (status === 429) {
       return "Too many failed token attempts. Wait a moment and try again.";
@@ -647,6 +687,42 @@
   function clearError() {
     elements.errorBox.textContent = "";
     elements.errorBox.classList.add("hidden");
+  }
+
+  function applySessionToken(session) {
+    sessionToken = session.session_token || "";
+    sessionExpiresAtMs = Date.now() + Number(session.expires_in_seconds || 0) * 1000;
+    if (!sessionToken || sessionExpiresAtMs <= Date.now()) {
+      clearSessionToken();
+      throw new Error("Server did not issue a usable session token.");
+    }
+  }
+
+  function hasActiveSessionToken() {
+    if (!sessionToken) {
+      return false;
+    }
+    if (sessionExpiresAtMs <= Date.now()) {
+      clearSessionToken();
+      return false;
+    }
+    return true;
+  }
+
+  function clearSessionToken() {
+    sessionToken = "";
+    sessionExpiresAtMs = 0;
+  }
+
+  function sessionExpiryText() {
+    if (!sessionExpiresAtMs) {
+      return "unknown";
+    }
+    return new Date(sessionExpiresAtMs).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   }
 
   configureAutoRefresh({ announce: false });

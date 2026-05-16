@@ -26,7 +26,7 @@ from machine_presence.runtime import (
     MachinePresenceService,
 )
 from machine_presence.server import create_app
-from machine_presence.server.auth import FailedAuthRateLimiter
+from machine_presence.server.auth import FailedAuthRateLimiter, SessionTokenStore
 
 
 def test_health_endpoint_is_public_even_when_token_is_configured() -> None:
@@ -50,6 +50,116 @@ def test_security_status_endpoint_is_public_and_reports_open_bind() -> None:
         "public_bind": True,
         "token_required": True,
         "audit_enabled": True,
+        "session_tokens_enabled": True,
+        "session_ttl_seconds": 1800,
+    }
+
+
+def test_auth_session_endpoint_exchanges_control_token_for_session_token() -> None:
+    store = SessionTokenStore(
+        ttl_seconds=1800,
+        clock=lambda: 1000.0,
+        token_factory=lambda: "ui-session-token",
+    )
+    client = TestClient(
+        create_app(_service(), token="dev-token", auth_session_store=store)
+    )
+
+    issued = client.post("/api/auth/session", json={"control_token": "dev-token"})
+    machines = client.get(
+        "/api/machines",
+        headers={"Authorization": "Bearer ui-session-token"},
+    )
+
+    assert issued.status_code == 200
+    assert issued.json()["token_type"] == "Bearer"
+    assert issued.json()["session_token"] == "ui-session-token"
+    assert issued.json()["expires_in_seconds"] == 1800
+    assert issued.json()["auth_enabled"] is True
+    assert "dev-token" not in issued.text
+    assert machines.status_code == 200
+    assert machines.json()[0]["id"] == "home_pc"
+
+
+def test_auth_session_endpoint_rejects_wrong_control_token() -> None:
+    client = TestClient(create_app(_service(), token="dev-token"))
+
+    response = client.post("/api/auth/session", json={"control_token": "wrong"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Authentication failed."}
+    assert "dev-token" not in response.text
+
+
+def test_auth_session_endpoint_uses_failed_auth_rate_limit() -> None:
+    now = 100.0
+
+    def clock() -> float:
+        return now
+
+    limiter = FailedAuthRateLimiter(
+        max_failures=2,
+        window_seconds=60,
+        lockout_seconds=30,
+        clock=clock,
+    )
+    client = TestClient(
+        create_app(_service(), token="dev-token", auth_rate_limiter=limiter)
+    )
+
+    first = client.post("/api/auth/session", json={"control_token": "wrong"})
+    second = client.post("/api/auth/session", json={"control_token": "wrong"})
+    limited = client.post("/api/auth/session", json={"control_token": "dev-token"})
+
+    assert first.status_code == 401
+    assert second.status_code == 401
+    assert limited.status_code == 429
+    assert limited.json() == {"detail": "Authentication failed."}
+
+    now = 131.0
+    recovered = client.post("/api/auth/session", json={"control_token": "dev-token"})
+    assert recovered.status_code == 200
+    assert recovered.json()["session_token"]
+
+
+def test_auth_session_token_expires() -> None:
+    now = 1000.0
+
+    def clock() -> float:
+        return now
+
+    store = SessionTokenStore(
+        ttl_seconds=30,
+        clock=clock,
+        token_factory=lambda: "short-session-token",
+    )
+    client = TestClient(
+        create_app(_service(), token="dev-token", auth_session_store=store)
+    )
+
+    issued = client.post("/api/auth/session", json={"control_token": "dev-token"})
+    now = 1031.0
+    expired = client.get(
+        "/api/machines",
+        headers={"Authorization": f"Bearer {issued.json()['session_token']}"},
+    )
+
+    assert expired.status_code == 401
+    assert expired.json() == {"detail": "Authentication failed."}
+
+
+def test_auth_session_endpoint_reports_auth_disabled() -> None:
+    client = TestClient(create_app(_service()))
+
+    response = client.post("/api/auth/session", json={"control_token": "anything"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "auth_enabled": False,
+        "token_type": "Bearer",
+        "session_token": "",
+        "expires_at": None,
+        "expires_in_seconds": 0,
     }
 
 

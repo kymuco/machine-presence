@@ -7,6 +7,7 @@ All notable changes to Machine Presence SDK are tracked here.
 ### Added
 
 - Safe control-token rotation with backup via `machine_presence token rotate`.
+- Short-lived UI session token issuing via `POST /api/auth/session`.
 
 ## 0.1.0 - MVP
 

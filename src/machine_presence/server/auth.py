@@ -6,17 +6,19 @@ import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import Header, HTTPException, status
 
-from machine_presence.server.tokens import read_control_token_file
+from machine_presence.server.tokens import generate_control_token, read_control_token_file
 
 CONTROL_TOKEN_ENV = "MACHINE_PRESENCE_CONTROL_TOKEN"
 LOCAL_HOST = "127.0.0.1"
 DEFAULT_AUTH_MAX_FAILURES = 5
 DEFAULT_AUTH_FAILURE_WINDOW_SECONDS = 60.0
 DEFAULT_AUTH_LOCKOUT_SECONDS = 60.0
+DEFAULT_SESSION_TTL_SECONDS = 30 * 60
 
 _GENERIC_AUTH_DETAIL = "Authentication failed."
 
@@ -37,6 +39,73 @@ class AuthConfig:
         if self.token_hash is None:
             return False
         return hmac.compare_digest(self.token_hash, _hash_token(token))
+
+
+@dataclass(frozen=True, slots=True)
+class AuthSessionToken:
+    session_token: str = field(repr=False)
+    expires_at: datetime
+    expires_in_seconds: int
+
+    def to_dict(self) -> dict[str, str | int]:
+        return {
+            "token_type": "Bearer",
+            "session_token": self.session_token,
+            "expires_at": self.expires_at.isoformat(),
+            "expires_in_seconds": self.expires_in_seconds,
+        }
+
+
+@dataclass(slots=True)
+class SessionTokenStore:
+    ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS
+    clock: Callable[[], float] = time.time
+    token_factory: Callable[[], str] = lambda: generate_control_token()
+    _tokens: dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.ttl_seconds <= 0:
+            raise ValueError("session ttl must be positive")
+
+    def issue(self) -> AuthSessionToken:
+        now = self._now()
+        self._prune_expired(now)
+        session_token = self.token_factory().strip()
+        if not session_token:
+            raise ValueError("session token factory returned an empty token")
+        expires_at_seconds = now + self.ttl_seconds
+        self._tokens[_hash_token(session_token)] = expires_at_seconds
+        return AuthSessionToken(
+            session_token=session_token,
+            expires_at=datetime.fromtimestamp(expires_at_seconds, UTC),
+            expires_in_seconds=self.ttl_seconds,
+        )
+
+    def verify(self, token: str) -> bool:
+        if not token:
+            return False
+        now = self._now()
+        self._prune_expired(now)
+        token_hash = _hash_token(token)
+        expires_at_seconds = self._tokens.get(token_hash)
+        if expires_at_seconds is None:
+            return False
+        if expires_at_seconds <= now:
+            self._tokens.pop(token_hash, None)
+            return False
+        return True
+
+    def _prune_expired(self, now: float) -> None:
+        expired = [
+            token_hash
+            for token_hash, expires_at_seconds in self._tokens.items()
+            if expires_at_seconds <= now
+        ]
+        for token_hash in expired:
+            self._tokens.pop(token_hash, None)
+
+    def _now(self) -> float:
+        return float(self.clock())
 
 
 @dataclass(slots=True)
@@ -112,6 +181,7 @@ def require_bearer_token(
     authorization: str | None = Header(default=None),
     client_id: str = "unknown",
     rate_limiter: FailedAuthRateLimiter | None = None,
+    session_store: SessionTokenStore | None = None,
 ) -> None:
     if not auth_config.enabled:
         return
@@ -120,7 +190,7 @@ def require_bearer_token(
         raise _auth_error(status.HTTP_429_TOO_MANY_REQUESTS)
 
     token = _extract_bearer_token(authorization)
-    if token is None or not auth_config.verify(token):
+    if token is None or not _verify_any_bearer_token(auth_config, session_store, token):
         if rate_limiter is not None:
             rate_limiter.record_failure(client_id)
         raise _auth_error(status.HTTP_401_UNAUTHORIZED)
@@ -134,13 +204,16 @@ def security_status(
     auth_config: AuthConfig,
     bind_host: str,
     audit_enabled: bool,
-) -> dict[str, bool | str]:
+    session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS,
+) -> dict[str, bool | int | str]:
     return {
         "auth_enabled": auth_config.enabled,
         "bind_host": bind_host,
         "public_bind": is_public_bind(bind_host),
         "token_required": bind_host != LOCAL_HOST,
         "audit_enabled": audit_enabled,
+        "session_tokens_enabled": auth_config.enabled,
+        "session_ttl_seconds": session_ttl_seconds,
     }
 
 
@@ -155,6 +228,16 @@ def is_public_bind(host: str) -> bool:
 
 def _hash_token(token: str) -> str:
     return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _verify_any_bearer_token(
+    auth_config: AuthConfig,
+    session_store: SessionTokenStore | None,
+    token: str,
+) -> bool:
+    if auth_config.verify(token):
+        return True
+    return session_store is not None and session_store.verify(token)
 
 
 def _extract_bearer_token(authorization: str | None) -> str | None:
