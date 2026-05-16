@@ -20,6 +20,8 @@ def test_project_metadata_matches_package_version() -> None:
     assert project["name"] == "machine-presence"
     assert project["version"] == machine_presence.__version__
     assert project["requires-python"] == ">=3.11"
+    assert project["license"] == {"text": "Apache-2.0"}
+    assert "License :: OSI Approved :: Apache Software License" in project["classifiers"]
     assert "fastapi>=0.115" in project["dependencies"]
     assert "uvicorn>=0.30" in project["dependencies"]
 
@@ -52,6 +54,7 @@ def test_release_docs_are_present_and_point_to_happy_path() -> None:
         encoding="utf-8"
     )
     gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
 
     assert "machine_presence init current-pc" in readme
     assert "docs/README.ru.md" in readme
@@ -66,6 +69,8 @@ def test_release_docs_are_present_and_point_to_happy_path() -> None:
     )
     assert "python -m pip wheel . --no-deps -w dist-smoke" in checklist
     assert "dist-smoke/" in gitignore
+    assert "Apache License" in license_text
+    assert "Version 2.0, January 2004" in license_text
 
 
 def test_ci_workflow_runs_release_gate() -> None:

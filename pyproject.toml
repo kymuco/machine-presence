@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Portable SDK core for describing machines, mock-first health checks, remote sessions, power adapters, and audit logs."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 authors = [
   { name = "Machine Presence SDK contributors" },
 ]
@@ -16,6 +16,7 @@ keywords = ["machine-presence", "sdk", "remote-control", "kvm", "audit-log"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
