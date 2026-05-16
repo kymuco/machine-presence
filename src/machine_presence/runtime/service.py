@@ -16,7 +16,11 @@ from machine_presence.core import (
     DomainValidationError,
     MachineAction,
     MachineEndpoint,
+    MachinePresenceEvidence,
+    MachinePresenceStatus,
     MachineRegistry,
+    MachineState,
+    PresenceStatus,
     RemoteSessionProfile,
     ResultStatus,
 )
@@ -91,6 +95,60 @@ class MachinePresenceService:
 
     def get_machine(self, machine_id: str) -> MachineEndpoint:
         return self._machines.get(machine_id)
+
+    def get_presence(self, machine_id: str) -> MachinePresenceStatus:
+        machine = self.get_machine(machine_id)
+        checked_at = self._now()
+        evidence: list[MachinePresenceEvidence] = []
+
+        try:
+            bundle = self._adapters.for_machine(machine_id)
+        except Exception as exc:
+            evidence.append(
+                _exception_evidence(
+                    source="adapter_registry",
+                    adapter_kind=None,
+                    exc=exc,
+                    observed_at=checked_at,
+                    summary=f"Adapters for {machine.name} could not be inspected.",
+                )
+            )
+            return _presence_from_evidence(machine, evidence, checked_at)
+
+        if machine.capabilities.power_control and bundle.power is not None:
+            evidence.append(
+                _action_evidence(
+                    source="power_status",
+                    adapter_kind=bundle.power_kind,
+                    observed_at=checked_at,
+                    action_factory=lambda: bundle.power.status(machine),
+                )
+            )
+
+        if machine.capabilities.health_probe and bundle.health is not None:
+            evidence.append(
+                _action_evidence(
+                    source="health_probe",
+                    adapter_kind=bundle.health_kind,
+                    observed_at=checked_at,
+                    action_factory=lambda: bundle.health.probe(machine),
+                )
+            )
+
+        if bundle.tailscale is not None:
+            evidence.append(
+                _action_evidence(
+                    source="tailscale_status",
+                    adapter_kind=bundle.tailscale_kind,
+                    observed_at=checked_at,
+                    action_factory=lambda: bundle.tailscale.status(machine),
+                )
+            )
+
+        if machine.remote_profiles:
+            evidence.append(_remote_profile_evidence(machine, checked_at))
+
+        return _presence_from_evidence(machine, evidence, checked_at)
 
     def get_status(self, machine_id: str) -> MachineAction:
         machine = self.get_machine(machine_id)
@@ -754,3 +812,274 @@ def _event_message(action: MachineAction) -> str | None:
     if "missing" in action.result:
         return f"Missing {action.result['missing']}"
     return None
+
+
+def _action_evidence(
+    *,
+    source: str,
+    adapter_kind: str | None,
+    observed_at: datetime,
+    action_factory: Callable[[], MachineAction],
+) -> MachinePresenceEvidence:
+    try:
+        action = action_factory()
+    except Exception as exc:
+        return _exception_evidence(
+            source=source,
+            adapter_kind=adapter_kind,
+            exc=exc,
+            observed_at=observed_at,
+            summary=f"{source} check failed before returning an action.",
+        )
+
+    status = _presence_status_from_action(action)
+    return MachinePresenceEvidence(
+        source=source,
+        adapter_kind=adapter_kind,
+        status=status,
+        confidence=_confidence_for_evidence(source, status, action),
+        observed_at=observed_at,
+        result_status=action.status.value,
+        action_type=action.action_type.value,
+        data=dict(action.result),
+        summary=action.summary or f"{source} returned {action.status.value}.",
+    )
+
+
+def _exception_evidence(
+    *,
+    source: str,
+    adapter_kind: str | None,
+    exc: Exception,
+    observed_at: datetime,
+    summary: str,
+) -> MachinePresenceEvidence:
+    return MachinePresenceEvidence(
+        source=source,
+        adapter_kind=adapter_kind,
+        status=PresenceStatus.DEGRADED,
+        confidence=0.4,
+        observed_at=observed_at,
+        data={"error_type": type(exc).__name__, "error": str(exc)},
+        summary=f"{summary} Error: {exc}",
+    )
+
+
+def _remote_profile_evidence(
+    machine: MachineEndpoint,
+    observed_at: datetime,
+) -> MachinePresenceEvidence:
+    profiles = [
+        {
+            "id": profile.id,
+            "type": profile.type.value,
+            "label": profile.label,
+        }
+        for profile in machine.remote_profiles
+    ]
+    return MachinePresenceEvidence(
+        source="remote_profiles",
+        status=PresenceStatus.UNKNOWN,
+        confidence=0.1,
+        observed_at=observed_at,
+        data={"profile_count": len(profiles), "profiles": profiles},
+        summary=(
+            f"{machine.name} has {len(profiles)} remote session profile(s) configured; "
+            "this is not proof that the machine is online."
+        ),
+    )
+
+
+def _presence_from_evidence(
+    machine: MachineEndpoint,
+    evidence: list[MachinePresenceEvidence],
+    checked_at: datetime,
+) -> MachinePresenceStatus:
+    if not evidence:
+        return MachinePresenceStatus(
+            machine_id=machine.id,
+            status=PresenceStatus.UNKNOWN,
+            confidence=0.0,
+            checked_at=checked_at,
+            summary=f"{machine.name} has no presence evidence configured.",
+        )
+
+    statuses = {item.status for item in evidence}
+    online = [item for item in evidence if item.status is PresenceStatus.ONLINE]
+    offline = [item for item in evidence if item.status is PresenceStatus.OFFLINE]
+    degraded = [item for item in evidence if item.status is PresenceStatus.DEGRADED]
+
+    if online and (offline or degraded):
+        status = PresenceStatus.DEGRADED
+        summary = f"{machine.name} has mixed presence evidence."
+    elif online:
+        status = PresenceStatus.ONLINE
+        summary = f"{machine.name} appears online."
+    elif offline:
+        status = PresenceStatus.OFFLINE
+        summary = f"{machine.name} appears offline."
+    elif degraded:
+        status = PresenceStatus.DEGRADED
+        summary = f"{machine.name} presence is degraded."
+    else:
+        status = PresenceStatus.UNKNOWN
+        summary = f"{machine.name} presence is unknown."
+
+    confidence = _overall_confidence(status, evidence)
+    last_seen = _last_seen_from_evidence(evidence)
+    return MachinePresenceStatus(
+        machine_id=machine.id,
+        status=status,
+        confidence=confidence,
+        checked_at=checked_at,
+        last_seen=last_seen,
+        evidence=tuple(evidence),
+        summary=_summary_with_evidence_count(summary, statuses, len(evidence)),
+    )
+
+
+def _presence_status_from_action(action: MachineAction) -> PresenceStatus:
+    state_status = _presence_status_from_state(action.result.get("state"))
+    if state_status is not None:
+        return state_status
+
+    tailscale_status = _presence_status_from_tailscale_result(action.result)
+    if tailscale_status is not None:
+        return tailscale_status
+
+    reachable = action.result.get("reachable")
+    if reachable is True:
+        return PresenceStatus.ONLINE
+    if reachable is False:
+        if action.status is ResultStatus.FAILED:
+            return PresenceStatus.OFFLINE
+        return PresenceStatus.DEGRADED
+
+    if action.status is ResultStatus.SUCCESS:
+        return PresenceStatus.UNKNOWN
+    if action.status is ResultStatus.UNSUPPORTED:
+        return PresenceStatus.UNKNOWN
+    if action.status is ResultStatus.PENDING_CONFIRMATION:
+        return PresenceStatus.UNKNOWN
+    return PresenceStatus.DEGRADED
+
+
+def _presence_status_from_state(value: object) -> PresenceStatus | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        state = MachineState(value)
+    except ValueError:
+        return None
+
+    if state in {
+        MachineState.OS_ONLINE,
+        MachineState.REMOTE_ACCESS_READY,
+        MachineState.KVM_ONLINE,
+    }:
+        return PresenceStatus.ONLINE
+    if state in {MachineState.OFFLINE, MachineState.POWER_OFF}:
+        return PresenceStatus.OFFLINE
+    if state in {MachineState.BOOTING, MachineState.DEGRADED, MachineState.ERROR}:
+        return PresenceStatus.DEGRADED
+    return PresenceStatus.UNKNOWN
+
+
+def _presence_status_from_tailscale_result(result: dict[str, object]) -> PresenceStatus | None:
+    state = result.get("state")
+    if state == "online":
+        return PresenceStatus.ONLINE
+    if state == "offline":
+        return PresenceStatus.OFFLINE
+    if state in {
+        "machine_not_found",
+        "tailscale_status_failed",
+        "tailscale_status_invalid_json",
+    }:
+        return PresenceStatus.DEGRADED
+    if state == "tailscale_not_installed":
+        return PresenceStatus.UNKNOWN
+
+    if result.get("machine_found") is True:
+        return PresenceStatus.DEGRADED
+    return None
+
+
+def _confidence_for_evidence(
+    source: str,
+    status: PresenceStatus,
+    action: MachineAction,
+) -> float:
+    if action.status is ResultStatus.UNSUPPORTED:
+        return 0.0
+    if source == "health_probe":
+        return {
+            PresenceStatus.ONLINE: 0.9,
+            PresenceStatus.OFFLINE: 0.85,
+            PresenceStatus.DEGRADED: 0.65,
+            PresenceStatus.UNKNOWN: 0.2,
+        }[status]
+    if source == "power_status":
+        return {
+            PresenceStatus.ONLINE: 0.7,
+            PresenceStatus.OFFLINE: 0.95,
+            PresenceStatus.DEGRADED: 0.6,
+            PresenceStatus.UNKNOWN: 0.1,
+        }[status]
+    if source == "tailscale_status":
+        return {
+            PresenceStatus.ONLINE: 0.75,
+            PresenceStatus.OFFLINE: 0.75,
+            PresenceStatus.DEGRADED: 0.5,
+            PresenceStatus.UNKNOWN: 0.1,
+        }[status]
+    return 0.2
+
+
+def _overall_confidence(
+    status: PresenceStatus,
+    evidence: list[MachinePresenceEvidence],
+) -> float:
+    if status is PresenceStatus.DEGRADED:
+        decisive_statuses = {
+            PresenceStatus.ONLINE,
+            PresenceStatus.OFFLINE,
+            PresenceStatus.DEGRADED,
+        }
+        decisive = [
+            item.confidence
+            for item in evidence
+            if item.status in decisive_statuses
+        ]
+        return max(decisive, default=0.0)
+    matching = [item.confidence for item in evidence if item.status is status]
+    if matching:
+        return max(matching)
+    return 0.0
+
+
+def _last_seen_from_evidence(
+    evidence: list[MachinePresenceEvidence],
+) -> datetime | None:
+    seen = [
+        item.observed_at
+        for item in evidence
+        if item.status is PresenceStatus.ONLINE
+        or (item.status is PresenceStatus.DEGRADED and _has_seen_signal(item.data))
+    ]
+    if not seen:
+        return None
+    return max(seen)
+
+
+def _has_seen_signal(data: dict[str, object]) -> bool:
+    return data.get("reachable") is True or data.get("machine_found") is True
+
+
+def _summary_with_evidence_count(
+    summary: str,
+    statuses: set[PresenceStatus],
+    evidence_count: int,
+) -> str:
+    status_list = ", ".join(sorted(status.value for status in statuses))
+    return f"{summary} Evidence: {evidence_count} source(s): {status_list}."

@@ -331,12 +331,22 @@ def test_server_startup_writes_heartbeat_marker(tmp_path) -> None:
 def test_machine_status_probe_remote_and_screenshot_endpoints() -> None:
     client = TestClient(create_app(_service(), token="dev-token"))
 
+    presence_response = client.get("/api/machines/home_pc/presence", headers=_auth())
     status_response = client.get("/api/machines/home_pc/status", headers=_auth())
     probe_response = client.post("/api/machines/home_pc/probe", headers=_auth())
     tailscale_response = client.post("/api/machines/home_pc/tailscale-status", headers=_auth())
     remote_response = client.post("/api/machines/home_pc/remote-session", headers=_auth())
     screenshot_response = client.post("/api/machines/home_pc/screenshot", headers=_auth())
 
+    assert presence_response.status_code == 200
+    assert presence_response.json()["status"] == "degraded"
+    assert presence_response.json()["machine_id"] == "home_pc"
+    assert presence_response.json()["confidence"] == 0.95
+    assert [item["source"] for item in presence_response.json()["evidence"]] == [
+        "power_status",
+        "health_probe",
+        "remote_profiles",
+    ]
     assert status_response.json()["status"] == "success"
     assert status_response.json()["result"] == {"state": "power_off"}
     assert probe_response.json()["result"] == {"reachable": True, "state": "os_online"}

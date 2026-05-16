@@ -53,6 +53,7 @@ Russian MVP documentation:
 - [From zero to phone control](docs/12-zero-to-phone-control.ru.md)
 - [Current PC init wizard](docs/13-current-pc-init-wizard.ru.md)
 - [MVP release checklist](docs/14-mvp-release-checklist.ru.md)
+- [Unified Presence Status](docs/15-unified-presence-status.ru.md)
 
 ## MVP Status
 
@@ -140,6 +141,12 @@ token hygiene, bind host, port availability, audit writability, heartbeat, and
 Tailscale visibility before debugging phone access. The doctor command also
 checks remote session profile readiness for phone-control configs and prints
 `fix` lines with copyable next steps.
+
+Use `machine_presence presence <machine_id>` or the web UI machine cards for a
+single aggregated view of whether a machine looks `online`, `offline`,
+`degraded`, or `unknown`. Unified presence combines read-only power status,
+health probe, Tailscale status, and remote profile evidence without writing
+audit events on every refresh.
 
 ## Tailscale Status Adapter
 
@@ -344,6 +351,7 @@ python -m machine_presence --version
 machine_presence init current-pc --output .machine_presence/smoke-current_pc.toml --token-file .machine_presence/smoke-control-token.txt --force
 machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
+machine_presence --config examples/machine_presence.toml presence mock_server
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
 machine_presence --config examples/machine_presence.toml sessions home_pc
 machine_presence --config examples/machine_presence.toml open home_pc --profile rustdesk

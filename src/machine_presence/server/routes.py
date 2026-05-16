@@ -100,6 +100,10 @@ def register_routes(app: FastAPI) -> None:
     def get_status(machine_id: str, request: Request) -> dict[str, Any]:
         return _action_to_dict(_service(request).get_status(machine_id))
 
+    @app.get("/api/machines/{machine_id}/presence", dependencies=[Depends(_auth_dependency)])
+    def get_presence(machine_id: str, request: Request) -> dict[str, Any]:
+        return _service(request).get_presence(machine_id).to_dict()
+
     @app.get("/api/actions/pending", dependencies=[Depends(_auth_dependency)])
     def pending_actions(request: Request) -> list[dict[str, Any]]:
         return [_request_to_dict(item) for item in _service(request).list_pending_actions()]

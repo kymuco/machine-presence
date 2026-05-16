@@ -25,6 +25,8 @@ def test_root_serves_mobile_web_panel() -> None:
     assert 'id="autoRefreshToggle"' in response.text
     assert 'id="agentSummary"' in response.text
     assert 'id="copyPanelUrlButton"' in response.text
+    assert 'data-field="presence-summary"' in response.text
+    assert 'data-field="presence"' in response.text
 
 
 def test_static_assets_are_served() -> None:
@@ -42,6 +44,8 @@ def test_static_assets_are_served() -> None:
     assert "High-risk open bind" in script.text
     assert "wildcard_bind" in script.text
     assert "/api/agent/heartbeat" in script.text
+    assert "/presence" in script.text
+    assert "renderPresence" in script.text
     assert "/api/actions/pending" in script.text
     assert "/tailscale-status" in script.text
     assert "AUTO_REFRESH_MS" in script.text
@@ -63,6 +67,8 @@ def test_static_assets_are_served() -> None:
     assert "session-profile" in styles.text
     assert "phone-qr" in styles.text
     assert "connection-status" in styles.text
+    assert "presence-chip" in styles.text
+    assert 'data-state="online"' in styles.text
     assert "security-banner" in styles.text
     assert "security-banner.critical" in styles.text
     assert "pending-item" in styles.text

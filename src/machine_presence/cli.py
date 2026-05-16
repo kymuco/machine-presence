@@ -101,6 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     _add_machine_command(subparsers, "status", "Get machine power/status state.")
+    _add_machine_command(subparsers, "presence", "Get unified machine presence status.")
     _add_machine_command(subparsers, "probe", "Run machine health probe.")
     _add_machine_command(subparsers, "tailscale-status", "Read local Tailscale status.")
     _add_machine_command(
@@ -530,6 +531,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "sessions":
         return _list_sessions(args, config_path)
 
+    if args.command == "presence":
+        return _show_presence(args, config_path)
+
     if args.command == "serve":
         return _serve(args, config_path)
 
@@ -644,6 +648,35 @@ def _list_sessions(args: argparse.Namespace, config_path: str) -> int:
             or "-"
         )
         print(f"{profile.id}\t{profile.label}\ttype={profile.type.value}\ttarget={target}")
+    return 0
+
+
+def _show_presence(args: argparse.Namespace, config_path: str) -> int:
+    try:
+        service = MachinePresenceService.from_config(
+            config_path,
+            audit_log_path=args.audit_log,
+            action_store_path=args.action_store,
+            requested_by=args.requested_by,
+        )
+        presence = service.get_presence(args.machine_id)
+    except (AdapterConfigError, AuditWriteError, ConfigError, DomainValidationError) as exc:
+        _print_error(exc)
+        return 2
+
+    print(
+        f"{presence.status.value}\tpresence\t{presence.machine_id}\t"
+        f"confidence={presence.confidence:.2f}\t{presence.summary}"
+    )
+    if presence.last_seen is not None:
+        print(f"last_seen\t{presence.last_seen.isoformat()}")
+    for evidence in presence.evidence:
+        adapter = evidence.adapter_kind or "-"
+        print(
+            f"evidence\t{evidence.source}\t{evidence.status.value}\t"
+            f"confidence={evidence.confidence:.2f}\tadapter={adapter}\t{evidence.summary}"
+        )
+    print(json.dumps(presence.to_dict(), sort_keys=True))
     return 0
 
 

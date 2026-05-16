@@ -176,7 +176,7 @@
       const machines = await apiRequest("/api/machines");
       renderMachines(machines);
       await Promise.all([
-        ...machines.map((machine) => refreshStatus(machine.id)),
+        ...machines.map((machine) => refreshPresence(machine.id)),
         ...machines.map((machine) => loadSessions(machine.id)),
       ]);
       await loadPendingActions();
@@ -199,7 +199,7 @@
         return;
       }
       await loadAgentHeartbeat({ allowAuthError: true });
-      await Promise.all([...machinesById.keys()].map((machineId) => refreshStatus(machineId)));
+      await Promise.all([...machinesById.keys()].map((machineId) => refreshPresence(machineId)));
       await loadPendingActions();
       await loadAudit();
       markRefreshed("Auto-refreshed");
@@ -382,6 +382,8 @@
       card.querySelector('[data-field="id"]').textContent = machine.id;
       renderChips(card.querySelector('[data-field="tags"]'), machine.tags, "chip");
       renderCapabilities(card.querySelector('[data-field="capabilities"]'), machine.capabilities);
+      card.querySelector('[data-field="presence-summary"]').textContent =
+        "Presence not checked yet";
       card.querySelector('[data-field="sessions"]').textContent = "No session profiles";
 
       for (const button of card.querySelectorAll("[data-action]")) {
@@ -414,6 +416,33 @@
     const action = await apiRequest(`/api/machines/${machineId}/status`);
     updateState(machineId, action.result?.state || action.status);
     return action;
+  }
+
+  async function refreshPresence(machineId) {
+    const presence = await apiRequest(`/api/machines/${machineId}/presence`);
+    renderPresence(machineId, presence);
+    return presence;
+  }
+
+  function renderPresence(machineId, presence) {
+    const card = elements.machines.querySelector(`[data-machine-id="${machineId}"]`);
+    if (!card) {
+      return;
+    }
+
+    updateState(machineId, presence.status);
+    const summary = card.querySelector('[data-field="presence-summary"]');
+    summary.textContent = `${Math.round(presence.confidence * 100)}% confidence - ${
+      presence.summary
+    }`;
+
+    const details = [
+      `evidence=${presence.evidence.length}`,
+      `checked=${formatTime(new Date(presence.checked_at))}`,
+      presence.last_seen ? `last_seen=${formatTime(new Date(presence.last_seen))}` : "last_seen=-",
+      ...presence.evidence.slice(0, 3).map((item) => `${item.source}:${item.status}`),
+    ];
+    renderChips(card.querySelector('[data-field="presence"]'), details, "presence-chip");
   }
 
   async function loadSessions(machineId) {
@@ -502,6 +531,7 @@
         updateState(machineId, action.result.state);
       }
       openActionTarget(action);
+      await refreshPresence(machineId);
       await loadPendingActions();
       await loadAudit();
     } catch (error) {
@@ -603,7 +633,9 @@
   function updateState(machineId, state) {
     const card = elements.machines.querySelector(`[data-machine-id="${machineId}"]`);
     if (card) {
-      card.querySelector('[data-field="state"]').textContent = state || "unknown";
+      const statePill = card.querySelector('[data-field="state"]');
+      statePill.textContent = state || "unknown";
+      statePill.dataset.state = state || "unknown";
     }
   }
 

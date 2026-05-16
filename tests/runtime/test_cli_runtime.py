@@ -302,6 +302,40 @@ def test_cli_network_info_prints_recommended_command(monkeypatch, capsys) -> Non
     assert "machine_presence serve" in captured.out
 
 
+def test_cli_presence_prints_unified_status_without_audit_write(tmp_path, capsys) -> None:
+    config_path = tmp_path / "machine_presence.toml"
+    audit_path = tmp_path / "audit.jsonl"
+    config_path.write_text(
+        f"""
+[audit]
+path = "{audit_path.as_posix()}"
+
+[machines.home_pc]
+name = "Home PC"
+tags = ["test"]
+capabilities = ["power_control", "health_probe"]
+
+[machines.home_pc.adapters.power]
+kind = "mock"
+initial_state = "os_online"
+
+[machines.home_pc.adapters.health]
+kind = "mock"
+reachable = true
+""".strip(),
+        encoding="utf-8",
+    )
+
+    exit_code = cli.main(["--config", str(config_path), "presence", "home_pc"])
+    captured = capsys.readouterr()
+
+    assert exit_code == 0
+    assert "online\tpresence\thome_pc\tconfidence=0.90" in captured.out
+    assert "evidence\thealth_probe\tonline" in captured.out
+    assert '"status": "online"' in captured.out
+    assert not audit_path.exists()
+
+
 def test_cli_doctor_returns_nonzero_for_failed_report(monkeypatch, capsys) -> None:
     def fake_doctor(**kwargs) -> DiagnosticReport:
         assert kwargs["config_path"] == "examples/current_pc_mobile.toml"

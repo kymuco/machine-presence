@@ -15,6 +15,8 @@ All notable changes to Machine Presence SDK are tracked here.
   package-local QR SVG generation.
 - Doctor token-hygiene checks that warn about direct `--token` use and
   short/placeholder control tokens without printing the raw secret.
+- Unified Presence Status model, CLI/API endpoint, and mobile UI display with
+  read-only evidence, confidence, and `last_seen`.
 
 ## 0.1.0 - MVP
 

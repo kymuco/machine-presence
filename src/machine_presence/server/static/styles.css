@@ -325,9 +325,38 @@ h3 {
   font-weight: 800;
 }
 
+.state-pill[data-state="online"],
+.state-pill[data-state="os_online"],
+.state-pill[data-state="remote_access_ready"],
+.state-pill[data-state="kvm_online"] {
+  background: var(--ok-bg);
+  color: #1f7a3b;
+}
+
+.state-pill[data-state="offline"],
+.state-pill[data-state="power_off"] {
+  background: #f1f3f5;
+  color: #4b5563;
+}
+
+.state-pill[data-state="degraded"],
+.state-pill[data-state="booting"],
+.state-pill[data-state="error"] {
+  background: var(--warning-bg);
+  color: #7a4d00;
+}
+
+.presence-summary {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
 .chips,
 .capabilities,
 .security-details,
+.presence-details,
 .remote-profiles {
   display: flex;
   flex-wrap: wrap;
@@ -354,6 +383,15 @@ h3 {
 .security-chip {
   border-radius: 6px;
   background: #eef2f6;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.presence-chip {
+  border-radius: 6px;
+  background: #eef7f3;
+  color: #23543a;
   padding: 5px 8px;
   font-size: 0.8rem;
   font-weight: 650;
