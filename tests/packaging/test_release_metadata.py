@@ -61,7 +61,7 @@ def test_release_docs_are_present_and_point_to_happy_path() -> None:
     assert "docs/14-mvp-release-checklist.ru.md" in readme
     assert "Что работает сейчас" in docs_index
     assert "Что требует железа" in docs_index
-    assert "## 0.1.0 - MVP" in changelog
+    assert "## 0.1.0 - 2026-05-16" in changelog
     assert "machine_presence init current-pc" in checklist
     assert (
         "machine_presence --config examples/machine_presence.toml presence mock_server"

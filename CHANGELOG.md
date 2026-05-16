@@ -4,23 +4,9 @@ All notable changes to Machine Presence SDK are tracked here.
 
 ## Unreleased
 
-### Added
+No changes yet.
 
-- Safe control-token rotation with backup via `machine_presence token rotate`.
-- Short-lived UI session token issuing via `POST /api/auth/session`.
-- Stricter wildcard bind handling: `serve --host 0.0.0.0` requires
-  `--allow-public-bind`, doctor marks it high-risk, and UI shows a stronger
-  security banner.
-- Phone UX panel with live API connection status, best phone URL/path, and
-  package-local QR SVG generation.
-- Doctor token-hygiene checks that warn about direct `--token` use and
-  short/placeholder control tokens without printing the raw secret.
-- Unified Presence Status model, CLI/API endpoint, and mobile UI display with
-  read-only evidence, confidence, and `last_seen`.
-- Release hygiene docs index plus GitHub Actions CI for ruff, pytest, and wheel
-  smoke checks on Linux and Windows.
-
-## 0.1.0 - MVP
+## 0.1.0 - 2026-05-16
 
 ### Added
 
@@ -40,6 +26,19 @@ All notable changes to Machine Presence SDK are tracked here.
 - Wake-on-LAN, generic HTTP power, TCP health probe, and HTTP health probe adapters.
 - Current-PC mobile demo config and current-PC setup wizard.
 - Network diagnostics and actionable `doctor` fix recommendations.
+- Safe control-token rotation with backup via `machine_presence token rotate`.
+- Short-lived UI session token issuing via `POST /api/auth/session`.
+- Stricter wildcard bind handling: `serve --host 0.0.0.0` requires
+  `--allow-public-bind`, doctor marks it high-risk, and UI shows a stronger
+  security banner.
+- Phone UX panel with live API connection status, best phone URL/path, and
+  package-local QR SVG generation.
+- Doctor token-hygiene checks that warn about direct `--token` use and
+  short/placeholder control tokens without printing the raw secret.
+- Unified Presence Status model, CLI/API endpoint, and mobile UI display with
+  read-only evidence, confidence, and `last_seen`.
+- Release hygiene docs index plus GitHub Actions CI for ruff, pytest, and wheel
+  smoke checks on Linux and Windows.
 
 ### Security
 
