@@ -44,6 +44,31 @@
         </div>
       </section>
 
+      <section class="panel connection-panel" aria-labelledby="connectionHeading">
+        <div class="connection-head">
+          <div>
+            <h2 id="connectionHeading">Phone Connection</h2>
+            <p id="connectionSummary">Checking API connection...</p>
+          </div>
+          <span id="connectionStatus" class="connection-status">checking</span>
+        </div>
+        <div class="connection-body">
+          <div class="connection-main">
+            <p id="bestConnectionPath" class="best-path">Best path unknown</p>
+            <div id="connectionDetails" class="security-details"></div>
+            <div class="panel-url-row">
+              <span id="phoneUrl">No phone URL yet</span>
+              <button id="copyPhoneUrlButton" type="button">Copy Phone URL</button>
+            </div>
+          </div>
+          <img
+            id="phoneQr"
+            class="phone-qr hidden"
+            alt="QR code for phone URL"
+          >
+        </div>
+      </section>
+
       <section id="securityBanner" class="security-banner hidden" role="alert"></section>
       <section class="panel security-panel" aria-labelledby="securityHeading">
         <div>

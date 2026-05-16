@@ -150,6 +150,7 @@ role-based access, short-lived UI sessions, network policy и hardening
 
 ```text
 GET /api/security/status
+GET /api/phone/connection
 ```
 
 Он возвращает:
@@ -175,3 +176,8 @@ machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --
 Failed auth attempts ограничиваются in-memory rate limit. Ответы на auth failures намеренно общие и не раскрывают, отсутствует token или он неверный.
 
 Audit events проходят redaction для распространённых секретов: bearer token, `token=...`, `access_token=...`, `api_key=...`, `secret=...`, `password=...`.
+
+`/api/phone/connection` нужен для phone UX: он показывает лучший phone URL,
+connection path и QR-code. Endpoint не возвращает token и не выполняет control
+actions, но может раскрывать приватные LAN/Tailscale адреса, если server уже
+доступен в этой сети. Не публикуйте Machine Presence port в интернет.

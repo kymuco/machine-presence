@@ -17,8 +17,10 @@ def test_root_serves_mobile_web_panel() -> None:
     assert response.status_code == 200
     assert "Machine Control" in response.text
     assert "UI Session" in response.text
+    assert "Phone Connection" in response.text
     assert "/static/app.js" in response.text
     assert 'id="tokenInput"' in response.text
+    assert 'id="phoneQr"' in response.text
     assert 'id="securityBanner"' in response.text
     assert 'id="autoRefreshToggle"' in response.text
     assert 'id="agentSummary"' in response.text
@@ -34,6 +36,8 @@ def test_static_assets_are_served() -> None:
     assert script.status_code == 200
     assert "window.confirm" in script.text
     assert "/api/auth/session" in script.text
+    assert "/api/phone/connection" in script.text
+    assert "/api/health" in script.text
     assert "/api/security/status" in script.text
     assert "High-risk open bind" in script.text
     assert "wildcard_bind" in script.text
@@ -43,6 +47,8 @@ def test_static_assets_are_served() -> None:
     assert "AUTO_REFRESH_MS" in script.text
     assert "sessionToken" in script.text
     assert "clearSessionToken" in script.text
+    assert "copyPhoneUrl" in script.text
+    assert "renderPhoneConnection" in script.text
     assert "Bearer ${sessionToken}" in script.text
     assert "Bearer ${controlToken}" not in script.text
     assert "copyPanelUrl" in script.text
@@ -55,6 +61,8 @@ def test_static_assets_are_served() -> None:
     assert styles.status_code == 200
     assert "@media (max-width: 560px)" in styles.text
     assert "session-profile" in styles.text
+    assert "phone-qr" in styles.text
+    assert "connection-status" in styles.text
     assert "security-banner" in styles.text
     assert "security-banner.critical" in styles.text
     assert "pending-item" in styles.text

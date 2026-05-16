@@ -165,12 +165,17 @@ h3 {
   margin-top: 12px;
 }
 
+.connection-panel {
+  margin-top: 12px;
+}
+
 .agent-panel {
   margin-top: 12px;
 }
 
 .token-panel p,
 .security-panel p,
+.connection-panel p,
 .agent-panel p,
 .machine-head p,
 .audit-item p {
@@ -197,6 +202,57 @@ h3 {
   overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.connection-head,
+.connection-body {
+  display: grid;
+  gap: 12px;
+}
+
+.connection-head {
+  grid-template-columns: 1fr auto;
+  align-items: start;
+}
+
+.connection-body {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.best-path {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-weight: 750;
+}
+
+.connection-status {
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: #1f7a3b;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.connection-status.warning {
+  background: var(--warning-bg);
+  color: #7a4d00;
+}
+
+.connection-status.offline {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.phone-qr {
+  width: 164px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 8px;
 }
 
 .message {
@@ -410,6 +466,8 @@ h3 {
 
   .token-row,
   .panel-url-row,
+  .connection-head,
+  .connection-body,
   .actions,
   .pending-item,
   .session-profile {

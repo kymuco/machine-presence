@@ -983,6 +983,7 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
         service,
         token=token,
         bind_host=args.host,
+        bind_port=args.port,
         heartbeat_config=HeartbeatRuntimeConfig(
             path=args.heartbeat_path,
             bind_host=args.host,

@@ -12,6 +12,7 @@ from machine_presence import __version__
 from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
 from machine_presence.core import DomainValidationError
+from machine_presence.diagnostics.network import NetworkInfo, collect_network_info
 from machine_presence.runtime import (
     DEFAULT_HEARTBEAT_PATH,
     HeartbeatRuntimeConfig,
@@ -30,10 +31,12 @@ def create_app(
     *,
     token: str | None = None,
     bind_host: str = "127.0.0.1",
+    bind_port: int = 8765,
     auth_rate_limiter: FailedAuthRateLimiter | None = None,
     auth_session_store: SessionTokenStore | None = None,
     heartbeat_config: HeartbeatRuntimeConfig | None = None,
     heartbeat_status_reader: Callable[[], HeartbeatStatus] | None = None,
+    network_info_provider: Callable[[], NetworkInfo] | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="Machine Presence SDK",
@@ -45,6 +48,7 @@ def create_app(
     app.state.auth_rate_limiter = auth_rate_limiter or FailedAuthRateLimiter()
     app.state.auth_session_store = auth_session_store or SessionTokenStore()
     app.state.bind_host = bind_host
+    app.state.bind_port = heartbeat_config.port if heartbeat_config is not None else bind_port
     app.state.audit_enabled = service.audit_enabled
     app.state.heartbeat_path = (
         heartbeat_config.path if heartbeat_config is not None else DEFAULT_HEARTBEAT_PATH
@@ -52,6 +56,7 @@ def create_app(
     app.state.heartbeat_status_reader = heartbeat_status_reader or (
         lambda: read_heartbeat_status(app.state.heartbeat_path)
     )
+    app.state.network_info_provider = network_info_provider or collect_network_info
     _register_exception_handlers(app)
     register_routes(app)
     _register_static_ui(app)

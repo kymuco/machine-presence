@@ -19,6 +19,7 @@ from machine_presence.server.auth import (
     require_bearer_token,
 )
 from machine_presence.server.auth import security_status as build_security_status
+from machine_presence.server.phone import build_phone_connection_info
 
 
 class AuthSessionRequest(BaseModel):
@@ -38,6 +39,16 @@ def register_routes(app: FastAPI) -> None:
             audit_enabled=request.app.state.audit_enabled,
             session_ttl_seconds=_auth_session_store(request).ttl_seconds,
         )
+
+    @app.get("/api/phone/connection")
+    def phone_connection(request: Request) -> dict[str, Any]:
+        info = build_phone_connection_info(
+            bind_host=request.app.state.bind_host,
+            port=request.app.state.bind_port,
+            network=_network_info(request),
+            scheme=request.url.scheme,
+        )
+        return info.to_dict()
 
     @app.post("/api/auth/session")
     def issue_auth_session(
@@ -200,6 +211,10 @@ def _client_id(request: Request) -> str:
 
 def _heartbeat_status(request: Request) -> HeartbeatStatus:
     return request.app.state.heartbeat_status_reader()
+
+
+def _network_info(request: Request):
+    return request.app.state.network_info_provider()
 
 
 def _machine_to_dict(machine: MachineEndpoint) -> dict[str, Any]:

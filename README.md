@@ -277,7 +277,10 @@ and CLI show a warning when the server is bound outside `127.0.0.1`.
 
 The mobile web panel auto-refreshes heartbeat, machine status, pending actions,
 and audit events. It also shows the current panel URL for copying to a phone and
-displays refresh timestamps so manual audit refreshes are visible.
+displays refresh timestamps so manual audit refreshes are visible. The Phone
+Connection panel shows live API reachability, the best connection path
+(`Tailscale`, `LAN`, or another private route), a copyable phone URL, and a QR
+code generated locally by the SDK.
 
 Dangerous HTTP actions return a pending request id. Use
 `GET /api/actions/pending`, `POST /api/actions/{request_id}/confirm`, or

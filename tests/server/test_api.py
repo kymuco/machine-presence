@@ -19,6 +19,7 @@ from machine_presence.core import (
     MachineRegistry,
     RemoteSessionProfile,
 )
+from machine_presence.diagnostics import NetworkInfo
 from machine_presence.runtime import (
     HeartbeatPayload,
     HeartbeatRuntimeConfig,
@@ -54,6 +55,62 @@ def test_security_status_endpoint_is_public_and_reports_open_bind() -> None:
         "session_tokens_enabled": True,
         "session_ttl_seconds": 1800,
     }
+
+
+def test_phone_connection_endpoint_reports_best_tailscale_url_and_qr() -> None:
+    client = TestClient(
+        create_app(
+            _service(),
+            token="dev-token",
+            bind_host="0.0.0.0",
+            bind_port=8765,
+            network_info_provider=lambda: NetworkInfo(
+                hostname="home-pc",
+                lan_ipv4=("192.168.1.10",),
+                tailscale_ipv4=("192.0.2.10",),
+                tailscale_available=True,
+            ),
+        )
+    )
+
+    response = client.get("/api/phone/connection")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["phone_ready"] is True
+    assert data["best_path"] == "tailscale"
+    assert data["best_url"] == "http://192.0.2.10:8765/"
+    assert data["wildcard_bind"] is True
+    assert data["candidates"][0]["recommended"] is True
+    assert data["candidates"][0]["kind"] == "tailscale"
+    assert data["candidates"][1]["kind"] == "lan"
+    assert data["qr_svg"].startswith("<svg")
+    assert "192.0.2.10" in data["qr_svg"]
+
+
+def test_phone_connection_endpoint_reports_local_only_bind() -> None:
+    client = TestClient(
+        create_app(
+            _service(),
+            bind_host="127.0.0.1",
+            bind_port=8765,
+            network_info_provider=lambda: NetworkInfo(
+                hostname="home-pc",
+                lan_ipv4=("192.168.1.10",),
+                tailscale_ipv4=("192.0.2.10",),
+                tailscale_available=True,
+            ),
+        )
+    )
+
+    response = client.get("/api/phone/connection")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["phone_ready"] is False
+    assert data["best_url"] is None
+    assert data["best_path"] == "local_only"
+    assert "qr_svg" not in data
 
 
 def test_auth_session_endpoint_exchanges_control_token_for_session_token() -> None:

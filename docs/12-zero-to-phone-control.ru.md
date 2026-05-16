@@ -110,6 +110,11 @@ heartbeat, machine status, pending actions и audit log примерно каж�
 `Refresh Audit` показывает время последнего обновления, чтобы было понятно,
 что кнопка действительно сработала.
 
+Если UI открыт на самом ПК, панель `Phone Connection` показывает live API
+status, лучший путь подключения, copyable phone URL и QR-code. QR можно
+отсканировать телефоном вместо ручного ввода адреса. QR создается локально,
+без CDN и сторонних QR-сервисов.
+
 ## 8. Открыть remote desktop
 
 В Machine Presence UI откройте profile `Chrome Remote Desktop`. Он покажет

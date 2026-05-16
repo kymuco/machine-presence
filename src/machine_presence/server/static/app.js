@@ -13,13 +13,20 @@
     auditList: document.querySelector("#auditList"),
     auditUpdated: document.querySelector("#auditUpdated"),
     autoRefreshToggle: document.querySelector("#autoRefreshToggle"),
+    bestConnectionPath: document.querySelector("#bestConnectionPath"),
     clearTokenButton: document.querySelector("#clearTokenButton"),
+    connectionDetails: document.querySelector("#connectionDetails"),
+    connectionStatus: document.querySelector("#connectionStatus"),
+    connectionSummary: document.querySelector("#connectionSummary"),
     copyPanelUrlButton: document.querySelector("#copyPanelUrlButton"),
+    copyPhoneUrlButton: document.querySelector("#copyPhoneUrlButton"),
     errorBox: document.querySelector("#errorBox"),
     lastUpdated: document.querySelector("#lastUpdated"),
     machineCount: document.querySelector("#machineCount"),
     machines: document.querySelector("#machines"),
     panelUrl: document.querySelector("#panelUrl"),
+    phoneQr: document.querySelector("#phoneQr"),
+    phoneUrl: document.querySelector("#phoneUrl"),
     pendingActions: document.querySelector("#pendingActions"),
     pendingCount: document.querySelector("#pendingCount"),
     refreshAllButton: document.querySelector("#refreshAllButton"),
@@ -33,6 +40,8 @@
     applyTokenButton: document.querySelector("#applyTokenButton"),
     template: document.querySelector("#machineCardTemplate"),
   };
+
+  let currentPhoneUrl = "";
 
   const actionMap = {
     status: { method: "GET", path: (id) => `/api/machines/${id}/status` },
@@ -65,6 +74,7 @@
   elements.applyTokenButton.addEventListener("click", applyToken);
   elements.clearTokenButton.addEventListener("click", clearToken);
   elements.copyPanelUrlButton.addEventListener("click", copyPanelUrl);
+  elements.copyPhoneUrlButton.addEventListener("click", copyPhoneUrl);
   elements.refreshAllButton.addEventListener("click", () =>
     withBusy(elements.refreshAllButton, "Refreshing", () => loadAll())
   );
@@ -132,9 +142,26 @@
     }
   }
 
+  async function copyPhoneUrl() {
+    if (!currentPhoneUrl) {
+      showResult("No phone URL available.");
+      return;
+    }
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        throw new Error("Clipboard API is unavailable.");
+      }
+      await navigator.clipboard.writeText(currentPhoneUrl);
+      showResult("Phone URL copied.");
+    } catch {
+      showResult(`Phone URL: ${currentPhoneUrl}`);
+    }
+  }
+
   async function loadAll() {
     clearError();
     try {
+      await loadPhoneConnection();
       await loadSecurityStatus();
       if (authEnabled && !hasActiveSessionToken()) {
         renderAgentUnavailable("Enter a control token to issue a session token.");
@@ -165,6 +192,7 @@
       return;
     }
     try {
+      await loadPhoneConnection();
       await loadSecurityStatus();
       if (authEnabled && !hasActiveSessionToken()) {
         renderAgentUnavailable("Enter a control token to issue a session token.");
@@ -185,6 +213,17 @@
   async function loadSecurityStatus() {
     const status = await apiRequest("/api/security/status", { omitAuth: true });
     renderSecurityStatus(status);
+  }
+
+  async function loadPhoneConnection() {
+    try {
+      await apiRequest("/api/health", { omitAuth: true });
+      const connection = await apiRequest("/api/phone/connection", { omitAuth: true });
+      renderPhoneConnection(connection);
+    } catch (error) {
+      renderPhoneConnectionUnavailable(error.message);
+      throw error;
+    }
   }
 
   async function loadAgentHeartbeat({ allowAuthError = false } = {}) {
@@ -217,6 +256,51 @@
     } catch (error) {
       showError(error.message);
     }
+  }
+
+  function renderPhoneConnection(connection) {
+    currentPhoneUrl = connection.best_url || "";
+    elements.connectionStatus.textContent = "online";
+    elements.connectionStatus.classList.remove("offline");
+    elements.connectionStatus.classList.toggle("warning", !connection.phone_ready);
+    elements.connectionSummary.textContent = connection.summary;
+    elements.bestConnectionPath.textContent = connection.phone_ready
+      ? `${connection.best_path_label}: ${connection.best_url}`
+      : "No phone-ready URL";
+    elements.phoneUrl.textContent = connection.best_url || "Start serve on a private IP.";
+    renderChips(
+      elements.connectionDetails,
+      [
+        `path=${connection.best_path}`,
+        `bind=${connection.bind_host}:${connection.port}`,
+        `phone_ready=${connection.phone_ready ? "yes" : "no"}`,
+        `candidates=${connection.candidates.length}`,
+      ],
+      "security-chip"
+    );
+
+    if (connection.qr_svg) {
+      elements.phoneQr.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+        connection.qr_svg
+      )}`;
+      elements.phoneQr.classList.remove("hidden");
+    } else {
+      elements.phoneQr.removeAttribute("src");
+      elements.phoneQr.classList.add("hidden");
+    }
+  }
+
+  function renderPhoneConnectionUnavailable(message) {
+    currentPhoneUrl = "";
+    elements.connectionStatus.textContent = "offline";
+    elements.connectionStatus.classList.remove("warning");
+    elements.connectionStatus.classList.add("offline");
+    elements.connectionSummary.textContent = `API connection check failed: ${message}`;
+    elements.bestConnectionPath.textContent = "Connection unavailable";
+    elements.phoneUrl.textContent = "No phone URL";
+    elements.phoneQr.removeAttribute("src");
+    elements.phoneQr.classList.add("hidden");
+    elements.connectionDetails.replaceChildren();
   }
 
   function renderSecurityStatus(status) {
