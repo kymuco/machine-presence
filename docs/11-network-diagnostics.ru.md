@@ -61,6 +61,17 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 - `warning`, если есть вещи, которые нужно проверить вручную;
 - `failed`, если есть блокирующая проблема, например open bind без token.
 
+Начиная с PR28, `doctor` также печатает actionable строки:
+
+```text
+fix	security	machine_presence token generate --output .machine_presence/control-token.txt
+fix	bind_host	Prefer this serve command when the address is reachable from your phone: machine_presence serve ...
+```
+
+Эти строки не выполняются автоматически. Это подсказки, которые можно
+скопировать, проверить и выполнить вручную. В JSON-строке в конце отчёта те же
+подсказки доступны в поле `recommendations`.
+
 Exit code:
 
 - `0` для `ok` и `warning`;

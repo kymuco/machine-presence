@@ -24,6 +24,7 @@ from machine_presence.server.auth import (
     resolve_control_token,
     validate_serve_security,
 )
+from machine_presence.server.tokens import DEFAULT_CONTROL_TOKEN_PATH
 
 CHECK_OK = "ok"
 CHECK_WARNING = "warning"
@@ -36,6 +37,7 @@ class DiagnosticCheck:
     status: str
     summary: str
     details: dict[str, object] | None = None
+    recommendations: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         data: dict[str, object] = {
@@ -45,6 +47,8 @@ class DiagnosticCheck:
         }
         if self.details:
             data["details"] = self.details
+        if self.recommendations:
+            data["recommendations"] = list(self.recommendations)
         return data
 
 
@@ -94,10 +98,16 @@ def run_connectivity_doctor(
         _check_remote_profiles(config_path),
         _check_phone_control_profile(config_path),
         _check_security(host=host, token=token, token_file=token_file),
-        _check_bind_host(host, port, network),
+        _check_bind_host(host, port, network, config_path=config_path, token_file=token_file),
         _check_port(host, port, port_checker),
         _check_audit_writable(config_path, audit_log_path),
-        _check_heartbeat(heartbeat_path),
+        _check_heartbeat(
+            heartbeat_path,
+            config_path=config_path,
+            host=host,
+            port=port,
+            token_file=token_file,
+        ),
         _check_tailscale(network),
     ]
     status = _overall_status(checks)
@@ -133,6 +143,9 @@ def _check_remote_profiles(config_path: str | Path) -> DiagnosticCheck:
             status=CHECK_FAILED,
             summary=f"Could not inspect remote session profiles: {exc}",
             details={"config_path": str(config_path)},
+            recommendations=(
+                f"Fix the config file and rerun: {_doctor_command(config_path)}",
+            ),
         )
 
     remote_machines = [machine for machine in machines if machine.capabilities.remote_session]
@@ -142,6 +155,10 @@ def _check_remote_profiles(config_path: str | Path) -> DiagnosticCheck:
             status=CHECK_WARNING,
             summary="No machines advertise remote_session capability.",
             details={"remote_session_machine_count": 0},
+            recommendations=(
+                "If this config should support phone control, add "
+                '"remote_session" to machine capabilities and define remote_profiles.',
+            ),
         )
 
     missing = [machine.id for machine in remote_machines if not machine.remote_profiles]
@@ -151,6 +168,11 @@ def _check_remote_profiles(config_path: str | Path) -> DiagnosticCheck:
             status=CHECK_WARNING,
             summary="Some remote_session machines have no remote session profiles.",
             details={"machines_without_profiles": missing},
+            recommendations=tuple(
+                f"Add [machines.{machine_id}.remote_profiles.web_ui] or another "
+                f"remote profile for machine '{machine_id}'."
+                for machine_id in missing
+            ),
         )
 
     profile_counts = {
@@ -174,6 +196,9 @@ def _check_phone_control_profile(config_path: str | Path) -> DiagnosticCheck:
             status=CHECK_FAILED,
             summary=f"Could not inspect phone-control profiles: {exc}",
             details={"config_path": str(config_path)},
+            recommendations=(
+                f"Fix the config file and rerun: {_doctor_command(config_path)}",
+            ),
         )
 
     expected_machines = [
@@ -215,6 +240,12 @@ def _check_phone_control_profile(config_path: str | Path) -> DiagnosticCheck:
                 "machines_without_chrome_remote_desktop": missing,
                 "found_profiles": found,
             },
+            recommendations=tuple(
+                "Add "
+                f"[machines.{machine_id}.remote_profiles.chrome_remote_desktop] "
+                "with type=\"instruction\" and a Chrome Remote Desktop instruction."
+                for machine_id in missing
+            ),
         )
 
     return DiagnosticCheck(
@@ -238,6 +269,9 @@ def _check_config(config_path: str | Path) -> DiagnosticCheck:
             status=CHECK_FAILED,
             summary=f"Config is invalid: {exc}",
             details={"config_path": str(config_path)},
+            recommendations=(
+                f"Edit {config_path} and rerun: {_doctor_command(config_path)}",
+            ),
         )
     machines = registry.list_machines()
     return DiagnosticCheck(
@@ -263,6 +297,10 @@ def _check_security(
             status=CHECK_FAILED,
             summary=str(exc),
             details={"host": host, "token_file": str(token_file) if token_file else None},
+            recommendations=(
+                _token_generate_command(token_file),
+                "Then rerun doctor with --token-file and start serve with the same --token-file.",
+            ),
         )
 
     if host == "127.0.0.1":
@@ -285,21 +323,33 @@ def _check_security(
     )
 
 
-def _check_bind_host(host: str, port: int, network: NetworkInfo) -> DiagnosticCheck:
+def _check_bind_host(
+    host: str,
+    port: int,
+    network: NetworkInfo,
+    *,
+    config_path: str | Path,
+    token_file: str | Path | None,
+) -> DiagnosticCheck:
     if host.strip() == "0.0.0.0":
+        recommended_host = network.recommended_bind_host
         return DiagnosticCheck(
             name="bind_host",
             status=CHECK_WARNING,
             summary=(
                 "Server would bind to all interfaces. Prefer a specific private "
-                f"address such as {network.recommended_bind_host} when possible."
+                f"address such as {recommended_host} when possible."
             ),
             details={
                 "host": host,
                 "port": port,
-                "recommended_bind_host": network.recommended_bind_host,
-                "recommended_url": f"http://{network.recommended_bind_host}:{port}/",
+                "recommended_bind_host": recommended_host,
+                "recommended_url": f"http://{recommended_host}:{port}/",
             },
+            recommendations=(
+                "Prefer this serve command when the address is reachable from your phone: "
+                f"{_serve_command(config_path, recommended_host, port, token_file)}",
+            ),
         )
 
     if is_public_bind(host):
@@ -332,6 +382,10 @@ def _check_port(host: str, port: int, port_checker: PortChecker) -> DiagnosticCh
         status=CHECK_WARNING,
         summary=f"Port {port} is not available for bind on {host}: {result.message}",
         details={"host": host, "port": port, "message": result.message},
+        recommendations=(
+            f"Stop the process using {host}:{port}, or try another port such as "
+            f"{_next_port(port)}.",
+        ),
     )
 
 
@@ -352,6 +406,9 @@ def _check_audit_writable(
             status=CHECK_FAILED,
             summary=f"Could not resolve audit path: {exc}",
             details={"path": str(path)},
+            recommendations=(
+                "Fix [audit].path in the config or pass --audit-log with a writable JSONL path.",
+            ),
         )
 
     try:
@@ -373,6 +430,10 @@ def _check_audit_writable(
             status=CHECK_FAILED,
             summary=f"Audit directory is not writable: {exc}",
             details={"path": str(path)},
+            recommendations=(
+                "Create the audit directory, fix filesystem permissions, or pass "
+                "--audit-log with a writable JSONL path.",
+            ),
         )
 
     return DiagnosticCheck(
@@ -383,14 +444,28 @@ def _check_audit_writable(
     )
 
 
-def _check_heartbeat(heartbeat_path: str | Path) -> DiagnosticCheck:
+def _check_heartbeat(
+    heartbeat_path: str | Path,
+    *,
+    config_path: str | Path,
+    host: str,
+    port: int,
+    token_file: str | Path | None,
+) -> DiagnosticCheck:
     status = read_heartbeat_status(heartbeat_path)
     check_status = CHECK_OK if status.status == "online" else CHECK_WARNING
+    recommendations: tuple[str, ...] = ()
+    if check_status == CHECK_WARNING:
+        recommendations = (
+            "Start the local server if you expect the agent to be online: "
+            f"{_serve_command(config_path, host, port, token_file)}",
+        )
     return DiagnosticCheck(
         name="heartbeat",
         status=check_status,
         summary=status.summary,
         details=status.to_dict(),
+        recommendations=recommendations,
     )
 
 
@@ -408,13 +483,70 @@ def _check_tailscale(network: NetworkInfo) -> DiagnosticCheck:
             status=CHECK_WARNING,
             summary=network.tailscale_error or "Tailscale is available but returned no IPv4.",
             details={"tailscale_error": network.tailscale_error},
+            recommendations=(
+                "If you use Tailscale, check login/status with: tailscale status",
+                "Otherwise bind to another private interface shown by "
+                "machine_presence network-info.",
+            ),
         )
     return DiagnosticCheck(
         name="tailscale",
         status=CHECK_WARNING,
         summary=network.tailscale_error or "Tailscale CLI is not available.",
         details={"tailscale_error": network.tailscale_error},
+        recommendations=(
+            "Install/configure Tailscale only if you want that private route; "
+            "otherwise use LAN, ZeroTier, WireGuard, or another private network.",
+        ),
     )
+
+
+def _token_generate_command(token_file: str | Path | None) -> str:
+    path = str(token_file or DEFAULT_CONTROL_TOKEN_PATH)
+    return _display_command(["machine_presence", "token", "generate", "--output", path])
+
+
+def _serve_command(
+    config_path: str | Path,
+    host: str,
+    port: int,
+    token_file: str | Path | None,
+) -> str:
+    args = [
+        "machine_presence",
+        "serve",
+        "--config",
+        str(config_path),
+        "--host",
+        host,
+        "--port",
+        str(port),
+    ]
+    if token_file is not None:
+        args.extend(["--token-file", str(token_file)])
+    elif host != "127.0.0.1":
+        args.extend(["--token-file", str(DEFAULT_CONTROL_TOKEN_PATH)])
+    return _display_command(args)
+
+
+def _doctor_command(config_path: str | Path) -> str:
+    return _display_command(["machine_presence", "doctor", "--config", str(config_path)])
+
+
+def _next_port(port: int) -> int:
+    if isinstance(port, bool) or not isinstance(port, int) or port >= 65535:
+        return 8766
+    return port + 1
+
+
+def _display_command(args: list[str]) -> str:
+    return " ".join(_display_arg(arg) for arg in args)
+
+
+def _display_arg(arg: str) -> str:
+    if arg and not any(char.isspace() or char == '"' for char in arg):
+        return arg
+    return '"' + arg.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _expects_chrome_remote_desktop(machine: MachineEndpoint) -> bool:

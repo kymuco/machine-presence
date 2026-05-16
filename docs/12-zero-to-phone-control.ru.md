@@ -86,6 +86,10 @@ problem — это, например, open bind без token или невали
 Doctor также проверяет, что в config есть remote session profiles и profile
 `chrome_remote_desktop` для Chrome Remote Desktop flow.
 
+Если doctor видит проблему, смотрите строки `fix`. Они дают конкретные
+следующие действия: создать token file, выбрать более безопасный bind host,
+освободить port, добавить remote profile или запустить `serve`.
+
 ## 7. Запустить Machine Presence Web UI
 
 ```bash

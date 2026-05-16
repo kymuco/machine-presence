@@ -283,6 +283,10 @@ def test_cli_doctor_returns_nonzero_for_failed_report(monkeypatch, capsys) -> No
                     name="security",
                     status="failed",
                     summary="Control token is required.",
+                    recommendations=(
+                        "machine_presence token generate --output "
+                        ".machine_presence/control-token.txt",
+                    ),
                 ),
             ),
         )
@@ -303,3 +307,4 @@ def test_cli_doctor_returns_nonzero_for_failed_report(monkeypatch, capsys) -> No
     assert exit_code == 1
     assert "failed\tdoctor\tConnectivity doctor found blocking problems." in captured.out
     assert "failed\tsecurity\tControl token is required." in captured.out
+    assert "fix\tsecurity\tmachine_presence token generate" in captured.out

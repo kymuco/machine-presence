@@ -740,6 +740,8 @@ def _print_diagnostic_report(report: DiagnosticReport) -> None:
     print(f"{report.status}\tdoctor\t{report.summary}")
     for check in report.checks:
         print(f"{check.status}\t{check.name}\t{check.summary}")
+        for recommendation in check.recommendations:
+            print(f"fix\t{check.name}\t{recommendation}")
     print(json.dumps(report.to_dict(), sort_keys=True))
 
 

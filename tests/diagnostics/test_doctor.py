@@ -32,8 +32,11 @@ def test_doctor_reports_config_security_and_recommendations(tmp_path) -> None:
     assert checks["security"].status == "ok"
     assert checks["bind_host"].status == "warning"
     assert checks["bind_host"].details["recommended_bind_host"] == "192.0.2.10"
+    assert "machine_presence serve" in checks["bind_host"].recommendations[0]
+    assert "--host 192.0.2.10" in checks["bind_host"].recommendations[0]
     assert checks["audit"].status == "ok"
     assert checks["heartbeat"].status == "warning"
+    assert "machine_presence serve" in checks["heartbeat"].recommendations[0]
     assert checks["tailscale"].status == "ok"
 
 
@@ -59,6 +62,10 @@ def test_doctor_fails_open_bind_without_token(tmp_path) -> None:
     assert report.status == "failed"
     assert checks["security"].status == "failed"
     assert "Control token is required" in checks["security"].summary
+    assert checks["security"].recommendations[0].startswith(
+        "machine_presence token generate --output"
+    )
+    assert "--token-file" in checks["security"].recommendations[1]
 
 
 def test_doctor_reports_unavailable_port_as_warning(tmp_path) -> None:
@@ -84,6 +91,7 @@ def test_doctor_reports_unavailable_port_as_warning(tmp_path) -> None:
     assert report.status == "warning"
     assert checks["port"].status == "warning"
     assert "address already in use" in checks["port"].summary
+    assert "try another port such as 8766" in checks["port"].recommendations[0]
 
 
 def test_doctor_reports_remote_session_machine_without_profiles(tmp_path) -> None:
@@ -109,6 +117,9 @@ def test_doctor_reports_remote_session_machine_without_profiles(tmp_path) -> Non
     checks = {check.name: check for check in report.checks}
     assert checks["remote_profiles"].status == "warning"
     assert checks["remote_profiles"].details == {"machines_without_profiles": ["current_pc"]}
+    assert "[machines.current_pc.remote_profiles.web_ui]" in (
+        checks["remote_profiles"].recommendations[0]
+    )
 
 
 def test_doctor_reports_chrome_remote_desktop_profile(tmp_path) -> None:
@@ -179,6 +190,33 @@ url = "http://home-pc:8765"
     assert checks["phone_control_profile"].details[
         "machines_without_chrome_remote_desktop"
     ] == ["current_pc"]
+    assert "[machines.current_pc.remote_profiles.chrome_remote_desktop]" in (
+        checks["phone_control_profile"].recommendations[0]
+    )
+
+
+def test_doctor_serializes_recommendations(tmp_path) -> None:
+    config_path = _write_config(tmp_path)
+
+    report = run_connectivity_doctor(
+        config_path=config_path,
+        host="0.0.0.0",
+        port=8765,
+        heartbeat_path=tmp_path / "heartbeat.json",
+        network_info=NetworkInfo(
+            hostname="home-pc",
+            lan_ipv4=("192.168.1.10",),
+            tailscale_ipv4=(),
+            tailscale_available=False,
+        ),
+        port_checker=lambda host, port: PortCheck(True),
+    )
+
+    data = report.to_dict()
+    security = next(check for check in data["checks"] if check["name"] == "security")
+
+    assert "recommendations" in security
+    assert security["recommendations"][0].startswith("machine_presence token generate")
 
 
 def _write_config(

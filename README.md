@@ -108,7 +108,8 @@ Use `machine_presence network-info` to see local LAN/Tailscale addresses and a
 recommended bind host. Use `machine_presence doctor` to check config, token,
 bind host, port availability, audit writability, heartbeat, and Tailscale
 visibility before debugging phone access. The doctor command also checks remote
-session profile readiness for phone-control configs.
+session profile readiness for phone-control configs and prints `fix` lines with
+copyable next steps.
 
 ## Tailscale Status Adapter
 
