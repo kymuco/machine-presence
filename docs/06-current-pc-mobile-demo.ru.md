@@ -1,145 +1,140 @@
 # Current PC mobile demo
 
-`examples/current_pc_mobile.toml` — production-like стартовый профиль для
-запуска Machine Presence SDK на текущем ПК и открытия web-панели с телефона.
-Конфиг безопасен по умолчанию: он не включает реальные power, shutdown, reboot,
-KVM или HID adapters.
+`examples/current_pc_mobile.toml` — production-like стартовый профиль для ПК
+`home-pc`, на котором запущен Machine Presence SDK.
 
-В этом репозитории CLI называется `machine_presence`; короткий alias не используется.
-
-## Запуск
-
-Установите проект в editable-режиме:
-
-```powershell
-python -m pip install -e ".[dev]"
-```
-
-Запустите сервер:
-
-```bash
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
-```
-
-`dev-token` подходит только для быстрого теста. Для регулярного доступа с
-телефона создайте отдельный token file:
-
-```bash
-machine_presence token generate --output .machine_presence/control-token.txt
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
-```
-
-Подробнее: `docs/10-production-token-setup.ru.md`.
-
-Откройте с телефона:
+Конфиг отражает рабочий software-level сценарий:
 
 ```text
-http://<PC_LOCAL_OR_TAILSCALE_IP>:8765
+Телефон -> Tailscale/private network -> Machine Presence Web UI -> Chrome Remote Desktop
 ```
 
-В поле token введите:
+По умолчанию включены только безопасные software-функции:
 
-```text
-dev-token
-```
+- local health probe;
+- remote session profiles;
+- read-only Tailscale status;
+- audit log.
 
-Не пробрасывайте этот порт напрямую в интернет. Для доступа из другого города
-используйте Tailscale/VPN или другой приватный канал.
+Реальные power, shutdown, reboot, KVM и HID adapters не включены.
 
-Если Tailscale GUI не логинится или конкретный overlay-клиент не работает,
-смотрите `docs/09-network-access-troubleshooting.ru.md`. Machine Presence не
-зависит от одного транспорта: можно использовать LAN, Tailscale, ZeroTier,
-WireGuard, Chrome Remote Desktop, RustDesk или приватный tunnel.
+## Что уже настроено в config
 
-## Что видно в web UI
-
-- Машина `current_pc`.
-- Local health: hostname, platform, Python version, basic reachability и
-  best-effort uptime.
-- Remote session profiles из конфига.
-- Audit log для действий web UI/API.
-- Security status banner, если сервер запущен на `0.0.0.0`.
-- Tailscale status button. Он полезен после включения read-only Tailscale
-  adapter в конфиге.
-
-## Что заменить под себя
-
-В `examples/current_pc_mobile.toml` замените:
-
-- `replace-with-pc-local-or-tailscale-ip` на LAN IP, Tailscale IP или Tailscale
-  hostname текущего ПК.
-- `remote_desktop_note` на реальный профиль RustDesk/RDP/VNC/SSH, если он нужен.
-- `tailscale_name` в commented Tailscale section на имя машины из Tailscale.
-
-Пример RustDesk profile:
+Машина:
 
 ```toml
-[machines.current_pc.remote_profiles.rustdesk]
-type = "rustdesk"
-label = "RustDesk"
-target = "123456789"
+[machines.current_pc]
+name = "Home PC"
+tags = ["home-pc", "local", "mobile-demo", "software"]
+capabilities = ["health_probe", "remote_session", "audit_log"]
+
+[machines.current_pc.metadata]
+hostname = "home-pc"
 ```
 
-Пример RDP через Tailscale:
+Chrome Remote Desktop profile:
 
 ```toml
-[machines.current_pc.remote_profiles.rdp_tailscale]
-type = "rdp"
-label = "RDP via Tailscale"
-host = "current-pc.tailnet-name.ts.net"
-port = 3389
+[machines.current_pc.remote_profiles.chrome_remote_desktop]
+type = "instruction"
+label = "Chrome Remote Desktop"
+instruction = "Open Chrome Remote Desktop on your phone and connect to home-pc. Machine Presence does not launch or authenticate Chrome Remote Desktop for you."
 ```
 
-## Tailscale status
-
-Tailscale adapter отключен в demo config и оставлен как commented example.
-Чтобы включить read-only status, раскомментируйте:
+Tailscale status:
 
 ```toml
 [machines.current_pc.adapters.tailscale]
 kind = "tailscale_status"
-tailscale_name = "replace-with-current-pc-tailscale-name"
+tailscale_name = "home-pc"
 ```
 
-Adapter только читает локальный `tailscale status --json`. Он не логинится, не
-запускает `tailscale up` и не меняет настройки.
+Если ваш ПК в Tailscale называется иначе, замените `home-pc` на имя из
+`tailscale status`.
 
-После этого можно нажать `Tailscale status` в web UI или проверить через CLI:
+## Быстрая проверка
 
-```powershell
-machine_presence --config examples/current_pc_mobile.toml tailscale-status current_pc
-```
-
-## Power adapters
-
-В demo config power adapters выключены. Это намеренно: без железа нельзя
-надежно включить полностью выключенный ПК, увидеть BIOS или нажимать клавиши до
-загрузки ОС.
-
-Для безопасной проверки UI можно включить только mock power adapter:
-
-```toml
-capabilities = ["health_probe", "remote_session", "audit_log", "power_control"]
-
-[machines.current_pc.adapters.power]
-kind = "mock"
-initial_state = "os_online"
-```
-
-Для реальных сценариев используйте commented examples как шаблон:
-
-- `wake_on_lan`: требует включенного WoL в BIOS/UEFI и сетевой карте.
-- `http_power`: требует приватного HTTP relay; token хранится только в env.
-
-Не выставляйте HTTP power relay в интернет. WoL и HTTP power не заменяют KVM.
-
-## Быстрые проверки
-
-```powershell
+```bash
+python -m pip install -e ".[dev]"
 machine_presence --config examples/current_pc_mobile.toml machines
 machine_presence --config examples/current_pc_mobile.toml status current_pc
 machine_presence --config examples/current_pc_mobile.toml sessions current_pc
-machine_presence --config examples/current_pc_mobile.toml audit --limit 5
+machine_presence --config examples/current_pc_mobile.toml tailscale-status current_pc
 ```
 
-Эти команды не требуют железа и не выполняют опасных действий.
+`tailscale-status` не логинится и не меняет настройки Tailscale. Он только читает
+локальный `tailscale status --json`.
+
+## Запуск web UI с token file
+
+Создайте control token:
+
+```bash
+machine_presence token generate --output .machine_presence/control-token.txt
+```
+
+Посмотрите, какой bind host лучше использовать:
+
+```bash
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+```
+
+Для доступа через Tailscale предпочтительно bind на конкретный Tailscale IP:
+
+```bash
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Если конкретный приватный адрес неизвестен, можно использовать fallback
+`0.0.0.0`, но только с token и только в приватной сети:
+
+```bash
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Не пробрасывайте этот порт напрямую в интернет.
+
+## На телефоне
+
+1. Подключите телефон к той же приватной сети: Tailscale, ZeroTier, WireGuard
+   или LAN.
+2. Откройте:
+
+```text
+http://192.0.2.10:8765
+```
+
+3. Введите control token из `.machine_presence/control-token.txt`.
+4. Проверьте `current_pc`, status/probe, sessions, Tailscale status и audit log.
+5. Откройте Chrome Remote Desktop app и подключитесь к `home-pc`.
+
+Machine Presence не заменяет Chrome Remote Desktop. Он показывает состояние,
+audit, profiles и локальный control-plane. Экран, мышь и клавиатура идут через
+Chrome Remote Desktop.
+
+## Autostart
+
+После ручной проверки можно подготовить автозапуск:
+
+```bash
+machine_presence autostart status --platform windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Без `--confirm` команда только покажет dry-run script. Реальная установка:
+
+```bash
+machine_presence autostart install-windows --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt --confirm
+```
+
+Linux systemd user service работает аналогично через `install-systemd`.
+
+## Что не работает без железа
+
+Без WoL/smart plug/Xiaomi power board/KVM нельзя:
+
+- включить полностью выключенный ПК, если Wake-on-LAN не настроен;
+- видеть BIOS/UEFI;
+- отправлять клавиши до загрузки ОС;
+- восстановить ПК, если ОС или remote desktop не стартуют.

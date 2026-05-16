@@ -2,12 +2,14 @@
 path = ".machine_presence/current_pc_mobile-audit.jsonl"
 
 [machines.current_pc]
-name = "Current PC"
-tags = ["local", "mobile-demo", "software"]
+name = "Home PC"
+tags = ["home-pc", "local", "mobile-demo", "software"]
 capabilities = ["health_probe", "remote_session", "audit_log"]
 
 [machines.current_pc.metadata]
+hostname = "home-pc"
 description = "Production-like mobile demo for the PC running Machine Presence SDK."
+phone_control_flow = "Phone -> Tailscale/private network -> Machine Presence Web UI -> Chrome Remote Desktop."
 safe_default = "No real power, shutdown, reboot, KVM, or HID adapter is enabled."
 
 [machines.current_pc.adapters.health]
@@ -15,24 +17,21 @@ kind = "local"
 
 [machines.current_pc.adapters.remote]
 kind = "local_configured"
-url = "http://replace-with-pc-local-or-tailscale-ip:8765"
+url = "http://home-pc:8765"
+
+[machines.current_pc.adapters.tailscale]
+kind = "tailscale_status"
+tailscale_name = "home-pc"
 
 [machines.current_pc.remote_profiles.web_ui]
 type = "url"
 label = "Machine Presence Web UI"
-url = "http://replace-with-pc-local-or-tailscale-ip:8765"
+url = "http://home-pc:8765"
 
-[machines.current_pc.remote_profiles.remote_desktop_note]
+[machines.current_pc.remote_profiles.chrome_remote_desktop]
 type = "instruction"
-label = "Remote desktop setup note"
-instruction = "Replace this profile with RustDesk, RDP, VNC, or SSH details for your own machine."
-
-# Optional read-only Tailscale status. Uncomment and replace the name after
-# Tailscale is installed and the machine name is known.
-#
-# [machines.current_pc.adapters.tailscale]
-# kind = "tailscale_status"
-# tailscale_name = "replace-with-current-pc-tailscale-name"
+label = "Chrome Remote Desktop"
+instruction = "Open Chrome Remote Desktop on your phone and connect to home-pc. Machine Presence does not launch or authenticate Chrome Remote Desktop for you."
 
 # Optional safe mock power adapter for UI testing only. If you enable it, also
 # add "power_control" to machines.current_pc.capabilities above.

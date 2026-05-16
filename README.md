@@ -26,6 +26,7 @@ Russian MVP documentation:
 - [Network access troubleshooting](docs/09-network-access-troubleshooting.ru.md)
 - [Production token setup](docs/10-production-token-setup.ru.md)
 - [Network diagnostics](docs/11-network-diagnostics.ru.md)
+- [From zero to phone control](docs/12-zero-to-phone-control.ru.md)
 
 ## MVP Status
 
@@ -67,9 +68,10 @@ machine_presence --config examples/current_pc.toml open current_pc
 ```
 
 `examples/current_pc_mobile.toml` is the recommended production-like starting
-point for opening the SDK web panel from a phone. It enables only local software
-health, remote session placeholders, and audit logging by default; real power
-adapters are left as commented examples.
+point for opening the SDK web panel from a phone. It is tuned for the current
+software-level flow: `home-pc`, local health, Chrome Remote Desktop instruction,
+read-only Tailscale status, and audit logging. Real power and KVM adapters stay
+disabled by default.
 
 ```powershell
 machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
@@ -80,7 +82,9 @@ keeping the token in command history:
 
 ```bash
 machine_presence token generate --output .machine_presence/control-token.txt
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 If a specific overlay network client does not work, Machine Presence can still
@@ -289,6 +293,8 @@ machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/network_probes.toml probe tcp_service
 machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence --config examples/current_pc_mobile.toml machines
+machine_presence --config examples/current_pc_mobile.toml sessions current_pc
 machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
 machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
 machine_presence --config examples/machine_presence.toml reboot home_pc
