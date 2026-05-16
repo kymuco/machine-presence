@@ -42,8 +42,8 @@ machine_presence network-info --config examples/machine_presence.toml --port 876
 machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token dev-token
 ```
 
-Р”Р»СЏ Р±С‹СЃС‚СЂРѕРіРѕ С‚РµСЃС‚Р° `dev-token` РЅРѕСЂРјР°Р»РµРЅ. Р”Р»СЏ СЂРµР°Р»СЊРЅРѕРіРѕ РґРѕСЃС‚СѓРїР° СЃ
-С‚РµР»РµС„РѕРЅР° Р»СѓС‡С€Рµ СЃРѕР·РґР°С‚СЊ token file:
+Для быстрого теста `dev-token` нормален. Для реального доступа с
+телефона лучше создать token file:
 
 ```bash
 machine_presence token generate --output .machine_presence/control-token.txt
