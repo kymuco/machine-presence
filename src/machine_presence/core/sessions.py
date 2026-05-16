@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any, TypeVar
 
 from machine_presence.core.actions import ActionType, MachineAction, ResultStatus
 from machine_presence.core.errors import DomainValidationError
 
-EnumT = TypeVar("EnumT", bound=Enum)
+EnumT = TypeVar("EnumT", bound=StrEnum)
 
 
-class RemoteSessionType(str, Enum):
+class RemoteSessionType(StrEnum):
     URL = "url"
     RUSTDESK = "rustdesk"
     RDP = "rdp"

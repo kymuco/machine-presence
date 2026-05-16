@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any, TypeVar
 from uuid import uuid4
 
 from machine_presence.core.errors import DomainValidationError
 
-EnumT = TypeVar("EnumT", bound=Enum)
+EnumT = TypeVar("EnumT", bound=StrEnum)
 
 
-class ActionType(str, Enum):
+class ActionType(StrEnum):
     STATUS = "status"
     PROBE = "probe"
     TAILSCALE_STATUS = "tailscale_status"
@@ -23,7 +23,7 @@ class ActionType(str, Enum):
     SEND_MACRO = "send_macro"
 
 
-class RiskLevel(str, Enum):
+class RiskLevel(StrEnum):
     NONE = "none"
     LOW = "low"
     MEDIUM = "medium"
@@ -31,7 +31,7 @@ class RiskLevel(str, Enum):
     CRITICAL = "critical"
 
 
-class ResultStatus(str, Enum):
+class ResultStatus(StrEnum):
     SUCCESS = "success"
     DENIED = "denied"
     FAILED = "failed"

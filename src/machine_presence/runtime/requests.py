@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 from uuid import uuid4
@@ -16,7 +16,7 @@ DEFAULT_ACTION_REQUEST_PATH = Path(".machine_presence") / "action_requests.json"
 DEFAULT_ACTION_REQUEST_TTL_SECONDS = 300.0
 
 
-class ActionRequestStatus(str, Enum):
+class ActionRequestStatus(StrEnum):
     PENDING_CONFIRMATION = "pending_confirmation"
     EXECUTED = "executed"
     DENIED = "denied"
@@ -234,7 +234,7 @@ def _require_text(field_name: str, value: Any) -> str:
     return value
 
 
-def _coerce_enum(field_name: str, value: Any, enum_type: type[Enum]) -> Any:
+def _coerce_enum(field_name: str, value: Any, enum_type: type[StrEnum]) -> Any:
     if isinstance(value, enum_type):
         return value
     if isinstance(value, str):

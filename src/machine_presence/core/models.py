@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from machine_presence.core.capabilities import Capabilities
@@ -9,7 +9,7 @@ from machine_presence.core.errors import DomainValidationError
 from machine_presence.core.sessions import RemoteSessionProfile
 
 
-class MachineState(str, Enum):
+class MachineState(StrEnum):
     UNKNOWN = "unknown"
     OFFLINE = "offline"
     POWER_OFF = "power_off"
