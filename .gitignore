@@ -1,6 +1,9 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+dist/
+dist-smoke/
+build/
 
 .pytest_cache/
 .ruff_cache/

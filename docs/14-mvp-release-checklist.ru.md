@@ -1,0 +1,106 @@
+# MVP release checklist
+
+Этот checklist фиксирует, что Machine Presence SDK `0.1.0` готов как локальный
+software-MVP. Он не означает production-grade cloud security и не обещает
+hardware-level управление без подходящего оборудования.
+
+## Цель релиза 0.1.0
+
+`0.1.0` должен дать новому пользователю рабочий путь:
+
+```bash
+python -m pip install -e ".[dev]"
+machine_presence init current-pc
+machine_presence doctor --config .machine_presence/current_pc.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config .machine_presence/current_pc.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+После этого пользователь открывает web UI с телефона через приватный адрес и
+видит current PC, local health, heartbeat, remote session profiles и audit log.
+
+## Pre-release checks
+
+Перед tag/release:
+
+```bash
+ruff check .
+pytest
+python -m pip wheel . --no-deps -w dist-smoke
+```
+
+Wheel smoke test должен собрать файл вида:
+
+```text
+machine_presence-0.1.0-py3-none-any.whl
+```
+
+`dist-smoke/` не должен попадать в git.
+
+## CLI smoke
+
+```bash
+machine_presence --version
+python -m machine_presence --version
+machine_presence init current-pc --output .machine_presence/smoke-current_pc.toml --token-file .machine_presence/smoke-control-token.txt --force
+machine_presence doctor --config .machine_presence/smoke-current_pc.toml --host 127.0.0.1 --port 8765 --token-file .machine_presence/smoke-control-token.txt
+machine_presence serve --config .machine_presence/smoke-current_pc.toml --host 127.0.0.1 --port 8765 --token-file .machine_presence/smoke-control-token.txt
+```
+
+Для телефонного сценария вместо `127.0.0.1` используйте конкретный приватный IP:
+Tailscale, ZeroTier, WireGuard или LAN. `0.0.0.0` оставьте только как fallback с
+control token.
+
+## Документация
+
+Проверьте, что README ведёт пользователя к:
+
+- `machine_presence init current-pc`;
+- `docs/12-zero-to-phone-control.ru.md`;
+- `docs/13-current-pc-init-wizard.ru.md`;
+- `docs/11-network-diagnostics.ru.md`;
+- security model и production token setup.
+
+Changelog должен иметь секцию `0.1.0 - MVP` с честными ограничениями.
+
+## Security gate
+
+Перед релизом должно оставаться верным:
+
+- CLI alias `mp` не добавлен;
+- open/non-local bind без token запрещён;
+- raw token не пишется в generated config;
+- web UI не использует `localStorage` для token;
+- dangerous actions идут через pending confirmation;
+- real shutdown/reboot/power actions не включены по умолчанию;
+- docs не советуют пробрасывать порт напрямую в интернет.
+
+## MVP boundary
+
+Работает:
+
+- mock machines;
+- current-PC local software health;
+- heartbeat;
+- phone web UI;
+- remote session profiles;
+- audit log;
+- network diagnostics;
+- setup wizard;
+- optional WoL/HTTP power/network probe adapters.
+
+Не работает без дополнительного железа или out-of-band канала:
+
+- гарантированное включение полностью выключенного ПК;
+- BIOS/UEFI view;
+- keyboard/mouse до старта ОС;
+- HDMI/KVM capture;
+- восстановление доступа, если ОС или remote desktop client не загрузились.
+
+## После 0.1.0
+
+Следующие релизы лучше планировать вокруг реальной пользы:
+
+- QR-code и better phone handoff;
+- token rotation / short-lived UI session token;
+- smarter state evidence model;
+- first polished hardware flow: Wake-on-LAN, smart plug, JetKVM, PiKVM или HTTP relay.

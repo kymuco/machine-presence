@@ -10,10 +10,34 @@ through the `machine_presence` CLI, or as a foundation for future integrations
 with Wake-on-LAN, Xiaomi board, JetKVM, Luckfox PicoKVM, PiKVM, RustDesk,
 Tailscale, and RDP.
 
+## Quick Start
+
+For the current-PC phone-control MVP, start with the setup wizard:
+
+```bash
+python -m pip install -e ".[dev]"
+machine_presence init current-pc
+```
+
+The wizard creates `.machine_presence/current_pc.toml` and
+`.machine_presence/control-token.txt`, then prints exact `doctor` and `serve`
+commands for the detected LAN/Tailscale address.
+
+Typical next steps:
+
+```bash
+machine_presence doctor --config .machine_presence/current_pc.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config .machine_presence/current_pc.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+Open the printed URL from the phone and enter the token from
+`.machine_presence/control-token.txt`.
+
 ## Documentation
 
 Russian MVP documentation:
 
+- [Changelog](CHANGELOG.md)
 - [MVP overview](docs/01-mvp-overview.ru.md)
 - [Phone control setup](docs/02-phone-control-setup.ru.md)
 - [Security model](docs/03-security-model.ru.md)
@@ -28,6 +52,7 @@ Russian MVP documentation:
 - [Network diagnostics](docs/11-network-diagnostics.ru.md)
 - [From zero to phone control](docs/12-zero-to-phone-control.ru.md)
 - [Current PC init wizard](docs/13-current-pc-init-wizard.ru.md)
+- [MVP release checklist](docs/14-mvp-release-checklist.ru.md)
 
 ## MVP Status
 
@@ -302,6 +327,7 @@ python -m pip install -e ".[dev]"
 ```powershell
 machine_presence --version
 python -m machine_presence --version
+machine_presence init current-pc --output .machine_presence/smoke-current_pc.toml --token-file .machine_presence/smoke-control-token.txt --force
 machine_presence --config examples/machine_presence.toml machines
 machine_presence --config examples/machine_presence.toml status home_pc
 machine_presence --config examples/machine_presence.toml tailscale-status home_pc
@@ -326,6 +352,7 @@ machine_presence autostart render-windows --config examples/current_pc.toml --po
 machine_presence autostart render-systemd --config examples/current_pc.toml --port 8765
 machine_presence serve --config examples/machine_presence.toml
 python -m machine_presence --config examples/machine_presence.toml status home_pc
+python -m pip wheel . --no-deps -w dist-smoke
 pytest
 ruff check .
 ```

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from machine_presence import __version__
 from machine_presence.adapters import AdapterConfigError
 from machine_presence.audit import AuditWriteError
 from machine_presence.core import DomainValidationError
@@ -35,7 +36,7 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(
         title="Machine Presence SDK",
-        version="0.1.0",
+        version=__version__,
         lifespan=_heartbeat_lifespan(heartbeat_config) if heartbeat_config is not None else None,
     )
     app.state.machine_presence_service = service
