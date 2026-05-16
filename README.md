@@ -27,6 +27,7 @@ Russian MVP documentation:
 - [Production token setup](docs/10-production-token-setup.ru.md)
 - [Network diagnostics](docs/11-network-diagnostics.ru.md)
 - [From zero to phone control](docs/12-zero-to-phone-control.ru.md)
+- [Current PC init wizard](docs/13-current-pc-init-wizard.ru.md)
 
 ## MVP Status
 
@@ -72,6 +73,17 @@ point for opening the SDK web panel from a phone. It is tuned for the current
 software-level flow: `home-pc`, local health, Chrome Remote Desktop instruction,
 read-only Tailscale status, and audit logging. Real power and KVM adapters stay
 disabled by default.
+
+For a local daily-use profile, generate a private config and token file:
+
+```bash
+machine_presence init current-pc
+```
+
+The wizard writes `.machine_presence/current_pc.toml`, creates or reuses
+`.machine_presence/control-token.txt`, and prints the exact `serve` and
+`doctor` commands for the detected LAN/Tailscale address. It does not print the
+raw token.
 
 ```powershell
 machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token

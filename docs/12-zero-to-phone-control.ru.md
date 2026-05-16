@@ -6,6 +6,18 @@
 Телефон -> Tailscale/private network -> Machine Presence Web UI -> Chrome Remote Desktop
 ```
 
+## Быстрый путь
+
+Если нужен рабочий private profile для текущего ПК, начните с wizard:
+
+```bash
+machine_presence init current-pc
+```
+
+Он создаст `.machine_presence/current_pc.toml`, создаст или переиспользует
+`.machine_presence/control-token.txt`, выберет рекомендуемый bind host и
+напечатает команды `doctor` и `serve`.
+
 ## 1. Подготовить ПК
 
 Установите:

@@ -49,6 +49,13 @@ from machine_presence.server.tokens import (
     generate_control_token,
     write_control_token_file,
 )
+from machine_presence.setup_wizard import (
+    DEFAULT_CURRENT_PC_CONFIG_PATH,
+    DEFAULT_CURRENT_PC_MACHINE_ID,
+    DEFAULT_CURRENT_PC_PORT,
+    CurrentPcInitOptions,
+    init_current_pc,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -150,6 +157,60 @@ def build_parser() -> argparse.ArgumentParser:
         "--show",
         action="store_true",
         help="Print the generated token even when --output is used.",
+    )
+
+    init_parser = subparsers.add_parser(
+        "init",
+        help="Generate local Machine Presence starter files.",
+    )
+    init_subparsers = init_parser.add_subparsers(dest="init_command", required=True)
+    current_pc_parser = init_subparsers.add_parser(
+        "current-pc",
+        help="Generate a safe current-PC phone-control profile.",
+    )
+    current_pc_parser.add_argument(
+        "--output",
+        default=str(DEFAULT_CURRENT_PC_CONFIG_PATH),
+        help=f"Config path to write. Defaults to {DEFAULT_CURRENT_PC_CONFIG_PATH}.",
+    )
+    current_pc_parser.add_argument(
+        "--token-file",
+        default=str(DEFAULT_CONTROL_TOKEN_PATH),
+        help=f"Control token file to create or reuse. Defaults to {DEFAULT_CONTROL_TOKEN_PATH}.",
+    )
+    current_pc_parser.add_argument(
+        "--machine-id",
+        default=DEFAULT_CURRENT_PC_MACHINE_ID,
+        help=f"Machine id to write into the config. Defaults to {DEFAULT_CURRENT_PC_MACHINE_ID}.",
+    )
+    current_pc_parser.add_argument(
+        "--machine-name",
+        help="Human-readable machine name. Defaults to the local hostname.",
+    )
+    current_pc_parser.add_argument(
+        "--host",
+        default="auto",
+        help="Bind host for the generated serve command. Use 'auto' for Tailscale/LAN.",
+    )
+    current_pc_parser.add_argument(
+        "--port",
+        type=int,
+        default=DEFAULT_CURRENT_PC_PORT,
+        help=f"Port for the generated serve command. Defaults to {DEFAULT_CURRENT_PC_PORT}.",
+    )
+    current_pc_parser.add_argument(
+        "--tailscale-name",
+        help="Tailscale machine name used by the read-only tailscale_status adapter.",
+    )
+    current_pc_parser.add_argument(
+        "--no-tailscale",
+        action="store_true",
+        help="Do not include the read-only Tailscale status adapter.",
+    )
+    current_pc_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite the generated config and token file if they already exist.",
     )
 
     network_parser = subparsers.add_parser(
@@ -411,6 +472,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "token":
         return _token_command(args)
 
+    if args.command == "init":
+        return _init_command(args)
+
     if args.command == "network-info":
         return _network_info(args, config_path)
 
@@ -588,6 +652,47 @@ def _generate_token(args: argparse.Namespace) -> int:
         _print_error(exc)
         return 2
     return 0
+
+
+def _init_command(args: argparse.Namespace) -> int:
+    if args.init_command != "current-pc":
+        _print_error(ValueError(f"Unknown init command: {args.init_command}"))
+        return 2
+
+    try:
+        result = init_current_pc(
+            CurrentPcInitOptions(
+                config_path=args.output,
+                token_file_path=args.token_file,
+                machine_id=args.machine_id,
+                machine_name=args.machine_name,
+                host=args.host,
+                port=args.port,
+                tailscale_name=args.tailscale_name,
+                include_tailscale=not args.no_tailscale,
+                force=args.force,
+            )
+        )
+    except ValueError as exc:
+        _print_error(exc)
+        return 2
+
+    _print_current_pc_init_result(result)
+    return 0
+
+
+def _print_current_pc_init_result(result) -> None:
+    print("created\tcurrent_pc_init\tCurrent PC phone-control profile is ready.")
+    print(f"Config:\t{result.config_path}")
+    print(f"Token file:\t{result.token_file_path} ({result.token_file_status})")
+    print(f"Machine:\t{result.machine_id}\t{result.machine_name}")
+    print(f"Bind host:\t{result.bind_host}")
+    print(f"Phone URL:\t{result.phone_url}")
+    print("Serve command:")
+    print(_display_command(list(result.serve_command)))
+    print("Doctor command:")
+    print(_display_command(list(result.doctor_command)))
+    print(json.dumps(result.to_dict(), sort_keys=True))
 
 
 def _network_info(args: argparse.Namespace, config_path: str) -> int:
