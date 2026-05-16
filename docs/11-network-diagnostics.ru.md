@@ -9,7 +9,8 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 
 
 Цель этих команд — не настраивать сеть автоматически, а честно показать, что SDK
 видит на текущем ПК: LAN IP, Tailscale IP, выбранный bind host, token-настройки,
-порт, audit log, heartbeat и базовую валидность config.
+порт, audit log, heartbeat, базовую валидность config и готовность remote
+session profiles.
 
 ## network-info
 
@@ -49,7 +50,10 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 - порт выглядит доступным для bind;
 - audit directory writable;
 - heartbeat свежий, старый или отсутствует;
-- Tailscale CLI/IP доступен или нет.
+- Tailscale CLI/IP доступен или нет;
+- remote session profiles есть для машин с `remote_session`;
+- Chrome Remote Desktop profile есть, если config объявляет такой phone-control
+  flow в metadata.
 
 `doctor` возвращает:
 

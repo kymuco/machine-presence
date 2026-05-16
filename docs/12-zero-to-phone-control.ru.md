@@ -71,6 +71,9 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 Warnings по старому heartbeat допустимы, если server сейчас не запущен. Blocking
 problem — это, например, open bind без token или невалидный config.
 
+Doctor также проверяет, что в config есть remote session profiles и profile
+`chrome_remote_desktop` для Chrome Remote Desktop flow.
+
 ## 7. Запустить Machine Presence Web UI
 
 ```bash

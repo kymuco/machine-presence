@@ -13,7 +13,7 @@ from machine_presence.config import (
     load_audit_log_path,
     load_machine_registry,
 )
-from machine_presence.core import DomainValidationError
+from machine_presence.core import DomainValidationError, MachineEndpoint, RemoteSessionProfile
 from machine_presence.diagnostics.network import NetworkInfo, collect_network_info
 from machine_presence.runtime import (
     DEFAULT_HEARTBEAT_PATH,
@@ -91,6 +91,8 @@ def run_connectivity_doctor(
     network = network_info or collect_network_info()
     checks = [
         _check_config(config_path),
+        _check_remote_profiles(config_path),
+        _check_phone_control_profile(config_path),
         _check_security(host=host, token=token, token_file=token_file),
         _check_bind_host(host, port, network),
         _check_port(host, port, port_checker),
@@ -120,6 +122,110 @@ def check_port_available(host: str, port: int) -> PortCheck:
     except OSError as exc:
         return PortCheck(False, str(exc))
     return PortCheck(True)
+
+
+def _check_remote_profiles(config_path: str | Path) -> DiagnosticCheck:
+    try:
+        machines = load_machine_registry(config_path).list_machines()
+    except (ConfigError, DomainValidationError, ValueError) as exc:
+        return DiagnosticCheck(
+            name="remote_profiles",
+            status=CHECK_FAILED,
+            summary=f"Could not inspect remote session profiles: {exc}",
+            details={"config_path": str(config_path)},
+        )
+
+    remote_machines = [machine for machine in machines if machine.capabilities.remote_session]
+    if not remote_machines:
+        return DiagnosticCheck(
+            name="remote_profiles",
+            status=CHECK_WARNING,
+            summary="No machines advertise remote_session capability.",
+            details={"remote_session_machine_count": 0},
+        )
+
+    missing = [machine.id for machine in remote_machines if not machine.remote_profiles]
+    if missing:
+        return DiagnosticCheck(
+            name="remote_profiles",
+            status=CHECK_WARNING,
+            summary="Some remote_session machines have no remote session profiles.",
+            details={"machines_without_profiles": missing},
+        )
+
+    profile_counts = {
+        machine.id: len(machine.remote_profiles)
+        for machine in remote_machines
+    }
+    return DiagnosticCheck(
+        name="remote_profiles",
+        status=CHECK_OK,
+        summary=f"Remote session profiles are configured for {len(remote_machines)} machine(s).",
+        details={"profile_counts": profile_counts},
+    )
+
+
+def _check_phone_control_profile(config_path: str | Path) -> DiagnosticCheck:
+    try:
+        machines = load_machine_registry(config_path).list_machines()
+    except (ConfigError, DomainValidationError, ValueError) as exc:
+        return DiagnosticCheck(
+            name="phone_control_profile",
+            status=CHECK_FAILED,
+            summary=f"Could not inspect phone-control profiles: {exc}",
+            details={"config_path": str(config_path)},
+        )
+
+    expected_machines = [
+        machine
+        for machine in machines
+        if _expects_chrome_remote_desktop(machine)
+    ]
+    if not expected_machines:
+        return DiagnosticCheck(
+            name="phone_control_profile",
+            status=CHECK_OK,
+            summary="Config does not declare a Chrome Remote Desktop phone-control flow.",
+            details={"chrome_remote_desktop_expected": False},
+        )
+
+    found: dict[str, list[str]] = {}
+    missing: list[str] = []
+    for machine in expected_machines:
+        profiles = [
+            profile.id
+            for profile in machine.remote_profiles
+            if _is_chrome_remote_desktop_profile(profile)
+        ]
+        if profiles:
+            found[machine.id] = profiles
+        else:
+            missing.append(machine.id)
+
+    if missing:
+        return DiagnosticCheck(
+            name="phone_control_profile",
+            status=CHECK_WARNING,
+            summary=(
+                "Config declares a Chrome Remote Desktop phone-control flow, "
+                "but some machines have no matching profile."
+            ),
+            details={
+                "chrome_remote_desktop_expected": True,
+                "machines_without_chrome_remote_desktop": missing,
+                "found_profiles": found,
+            },
+        )
+
+    return DiagnosticCheck(
+        name="phone_control_profile",
+        status=CHECK_OK,
+        summary="Chrome Remote Desktop phone-control profile is configured.",
+        details={
+            "chrome_remote_desktop_expected": True,
+            "found_profiles": found,
+        },
+    )
 
 
 def _check_config(config_path: str | Path) -> DiagnosticCheck:
@@ -309,6 +415,26 @@ def _check_tailscale(network: NetworkInfo) -> DiagnosticCheck:
         summary=network.tailscale_error or "Tailscale CLI is not available.",
         details={"tailscale_error": network.tailscale_error},
     )
+
+
+def _expects_chrome_remote_desktop(machine: MachineEndpoint) -> bool:
+    flow = machine.metadata.get("phone_control_flow")
+    if isinstance(flow, str) and "chrome remote desktop" in flow.lower():
+        return True
+    return any(_is_chrome_remote_desktop_profile(profile) for profile in machine.remote_profiles)
+
+
+def _is_chrome_remote_desktop_profile(profile: RemoteSessionProfile) -> bool:
+    values = [
+        profile.id,
+        profile.label,
+        profile.instruction or "",
+        profile.url or "",
+        profile.target or "",
+        profile.host or "",
+    ]
+    haystack = " ".join(values).lower()
+    return "chrome remote desktop" in haystack or "chrome_remote_desktop" in profile.id.lower()
 
 
 def _overall_status(checks: list[DiagnosticCheck]) -> str:

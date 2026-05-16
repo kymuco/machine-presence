@@ -129,5 +129,10 @@ def test_current_pc_mobile_doctor_accepts_profile_config(tmp_path) -> None:
     checks = {check.name: check for check in report.checks}
     assert report.status == "warning"
     assert checks["config"].status == "ok"
+    assert checks["remote_profiles"].status == "ok"
+    assert checks["phone_control_profile"].status == "ok"
+    assert checks["phone_control_profile"].details["found_profiles"] == {
+        "current_pc": ["chrome_remote_desktop"]
+    }
     assert checks["security"].status == "ok"
     assert checks["tailscale"].status == "ok"
