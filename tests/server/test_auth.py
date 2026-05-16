@@ -8,6 +8,7 @@ from machine_presence.server.auth import (
     FailedAuthRateLimiter,
     SessionTokenStore,
     is_public_bind,
+    is_wildcard_bind,
     require_bearer_token,
     resolve_control_token,
     validate_serve_security,
@@ -31,7 +32,15 @@ def test_localhost_name_requires_token() -> None:
 
 
 def test_open_bind_allows_explicit_control_token() -> None:
-    validate_serve_security("0.0.0.0", "dev-token")
+    validate_serve_security("0.0.0.0", "dev-token", allow_public_bind=True)
+
+
+def test_wildcard_bind_requires_explicit_allow_flag_even_with_token() -> None:
+    with pytest.raises(ValueError, match="--allow-public-bind"):
+        validate_serve_security("0.0.0.0", "dev-token")
+
+    assert is_wildcard_bind("0.0.0.0") is True
+    assert is_wildcard_bind("192.0.2.10") is False
 
 
 def test_resolve_control_token_prefers_cli_value(monkeypatch: pytest.MonkeyPatch) -> None:

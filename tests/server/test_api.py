@@ -48,6 +48,7 @@ def test_security_status_endpoint_is_public_and_reports_open_bind() -> None:
         "auth_enabled": True,
         "bind_host": "0.0.0.0",
         "public_bind": True,
+        "wildcard_bind": True,
         "token_required": True,
         "audit_enabled": True,
         "session_tokens_enabled": True,

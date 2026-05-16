@@ -30,14 +30,21 @@ machine_presence token generate --output .machine_presence/control-token.txt --f
 ## Запустить server с token file
 
 ```bash
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-Если возможно, bind лучше делать на конкретный приватный адрес, например
-Tailscale IP, а не на все интерфейсы:
+Bind лучше делать на конкретный приватный адрес, например Tailscale/LAN IP, а
+не на все интерфейсы:
 
 ```bash
 machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
+```
+
+`0.0.0.0` разрешен только как fallback и требует явного acknowledgement:
+
+```bash
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
 ```
 
 `--token` все еще поддерживается для быстрых тестов, но для постоянного запуска
@@ -112,5 +119,5 @@ script/commands. Реальная установка автозапуска тр
 - При подозрении на утечку выполните `machine_presence token rotate` и
   перезапустите server.
 
-Machine Presence server хранит в памяти только hash token, но raw token все
-равно нужен браузеру телефона для bearer-auth запросов.
+Machine Presence server хранит в памяти только hash token. Браузеру телефона
+raw token нужен только для получения short-lived UI session token.

@@ -15,6 +15,7 @@ from machine_presence.server.tokens import generate_control_token, read_control_
 
 CONTROL_TOKEN_ENV = "MACHINE_PRESENCE_CONTROL_TOKEN"
 LOCAL_HOST = "127.0.0.1"
+WILDCARD_BIND_HOSTS = {"0.0.0.0", "::", "[::]"}
 DEFAULT_AUTH_MAX_FAILURES = 5
 DEFAULT_AUTH_FAILURE_WINDOW_SECONDS = 60.0
 DEFAULT_AUTH_LOCKOUT_SECONDS = 60.0
@@ -165,13 +166,24 @@ def resolve_control_token(
     return env_token if env_token else None
 
 
-def validate_serve_security(host: str, token: str | None) -> None:
+def validate_serve_security(
+    host: str,
+    token: str | None,
+    *,
+    allow_public_bind: bool = False,
+) -> None:
     if host == LOCAL_HOST:
         return
     if not token:
         raise ValueError(
             "Control token is required when binding outside 127.0.0.1. "
             f"Set {CONTROL_TOKEN_ENV}, pass --token, or pass --token-file."
+        )
+    if is_wildcard_bind(host) and not allow_public_bind:
+        raise ValueError(
+            "Binding to 0.0.0.0 listens on every network interface. "
+            "Use a specific Tailscale/LAN IP when possible, or pass "
+            "--allow-public-bind to acknowledge this fallback."
         )
 
 
@@ -210,6 +222,7 @@ def security_status(
         "auth_enabled": auth_config.enabled,
         "bind_host": bind_host,
         "public_bind": is_public_bind(bind_host),
+        "wildcard_bind": is_wildcard_bind(bind_host),
         "token_required": bind_host != LOCAL_HOST,
         "audit_enabled": audit_enabled,
         "session_tokens_enabled": auth_config.enabled,
@@ -224,6 +237,10 @@ def is_public_bind(host: str) -> bool:
     if normalized.startswith("127."):
         return False
     return True
+
+
+def is_wildcard_bind(host: str) -> bool:
+    return host.strip().lower() in WILDCARD_BIND_HOSTS
 
 
 def _hash_token(token: str) -> str:

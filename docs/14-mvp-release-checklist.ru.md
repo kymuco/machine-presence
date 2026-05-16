@@ -48,7 +48,7 @@ machine_presence serve --config .machine_presence/smoke-current_pc.toml --host 1
 
 Для телефонного сценария вместо `127.0.0.1` используйте конкретный приватный IP:
 Tailscale, ZeroTier, WireGuard или LAN. `0.0.0.0` оставьте только как fallback с
-control token.
+control token и `--allow-public-bind`.
 
 ## Документация
 
@@ -68,6 +68,7 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 
 - CLI alias `mp` не добавлен;
 - open/non-local bind без token запрещён;
+- `serve --host 0.0.0.0` без `--allow-public-bind` запрещён;
 - raw token не пишется в generated config;
 - control token можно ротировать через `machine_presence token rotate` с backup
   старого token;

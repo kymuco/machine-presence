@@ -31,9 +31,14 @@ def test_doctor_reports_config_security_and_recommendations(tmp_path) -> None:
     assert checks["phone_control_profile"].status == "ok"
     assert checks["security"].status == "ok"
     assert checks["bind_host"].status == "warning"
+    assert "High-risk wildcard bind" in checks["bind_host"].summary
+    assert checks["bind_host"].details["severity"] == "high"
+    assert checks["bind_host"].details["wildcard_bind"] is True
+    assert checks["bind_host"].details["requires_allow_public_bind"] is True
     assert checks["bind_host"].details["recommended_bind_host"] == "192.0.2.10"
     assert "machine_presence serve" in checks["bind_host"].recommendations[0]
     assert "--host 192.0.2.10" in checks["bind_host"].recommendations[0]
+    assert "--allow-public-bind" in checks["bind_host"].recommendations[1]
     assert checks["audit"].status == "ok"
     assert checks["heartbeat"].status == "warning"
     assert "machine_presence serve" in checks["heartbeat"].recommendations[0]

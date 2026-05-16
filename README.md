@@ -110,10 +110,6 @@ The wizard writes `.machine_presence/current_pc.toml`, creates or reuses
 `doctor` commands for the detected LAN/Tailscale address. It does not print the
 raw token.
 
-```powershell
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
-```
-
 For real phone access, generate a long token and use `--token-file` instead of
 keeping the token in command history:
 
@@ -253,9 +249,13 @@ that specific address instead of all interfaces:
 machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
-`--host 0.0.0.0` remains available as a fallback, but it exposes the server on
-every interface and should only be used with a control token on a private
-network.
+`--host 0.0.0.0` remains available only as a fallback. It exposes the server on
+every interface and now requires explicit `--allow-public-bind` in addition to a
+control token:
+
+```bash
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
+```
 
 Then open `http://<pc-lan-or-tailscale-ip>:8765/` from the phone for the web
 panel, or `http://<pc-lan-or-tailscale-ip>:8765/api/health` for a health check.
@@ -265,9 +265,9 @@ Protected API endpoints require:
 Authorization: Bearer dev-token
 ```
 
-The server refuses to bind to `0.0.0.0` without a token. You can pass a token
-with `--token`, read it from a local file with `--token-file`, or provide it
-through `MACHINE_PRESENCE_CONTROL_TOKEN`.
+The server refuses to bind outside `127.0.0.1` without a token. Binding to
+`0.0.0.0` also requires `--allow-public-bind`; prefer a concrete Tailscale/LAN IP
+from `machine_presence network-info`.
 The web panel exchanges the raw control token via `POST /api/auth/session` and
 then uses a short-lived session token for API calls. The session token stays only
 in the current browser tab memory and expires after 30 minutes by default.
@@ -352,7 +352,7 @@ machine_presence token rotate --token-file .machine_presence/control-token.txt
 machine_presence --config examples/current_pc_mobile.toml machines
 machine_presence --config examples/current_pc_mobile.toml sessions current_pc
 machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
-machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 machine_presence --config examples/machine_presence.toml reboot home_pc
 machine_presence --config examples/machine_presence.toml confirm <request_id>
 machine_presence --config examples/machine_presence.toml audit --limit 5

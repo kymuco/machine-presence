@@ -29,11 +29,17 @@ http://127.0.0.1:8765/
 
 ## 3. Запустить сервер для телефона в LAN
 
-Для телефона нужно явно открыть bind на сетевой интерфейс и обязательно задать
-control token:
+Для телефона лучше bind-иться на конкретный приватный IP: Tailscale, LAN,
+ZeroTier или WireGuard. Сначала посмотрите рекомендацию SDK:
+
+```bash
+machine_presence network-info --config examples/machine_presence.toml --port 8765
+```
+
+Затем запустите server на конкретном адресе и обязательно задайте control token:
 
 ```powershell
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token dev-token
 ```
 
 Р”Р»СЏ Р±С‹СЃС‚СЂРѕРіРѕ С‚РµСЃС‚Р° `dev-token` РЅРѕСЂРјР°Р»РµРЅ. Р”Р»СЏ СЂРµР°Р»СЊРЅРѕРіРѕ РґРѕСЃС‚СѓРїР° СЃ
@@ -41,7 +47,7 @@ machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --
 
 ```bash
 machine_presence token generate --output .machine_presence/control-token.txt
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 С телефона откройте:
@@ -92,14 +98,21 @@ Tailscale уже установлен и работает, можно откры
 http://<tailscale-ip-or-hostname>:8765/
 ```
 
-Запуск SDK такой же:
+Запуск SDK делайте на конкретном Tailscale IP/hostname:
 
 ```powershell
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token dev-token
 ```
 
 Не пробрасывайте этот порт в публичный интернет. Для удаленного доступа лучше
 использовать приватную сеть вроде Tailscale и bearer token.
+
+`--host 0.0.0.0` остается только fallback-вариантом. Он требует явного
+`--allow-public-bind`, потому что server начнет слушать все интерфейсы:
+
+```bash
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
+```
 
 ## 6. Важное ограничение
 

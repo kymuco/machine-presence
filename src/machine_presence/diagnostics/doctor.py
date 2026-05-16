@@ -21,6 +21,7 @@ from machine_presence.runtime import (
 )
 from machine_presence.server.auth import (
     is_public_bind,
+    is_wildcard_bind,
     resolve_control_token,
     validate_serve_security,
 )
@@ -290,7 +291,7 @@ def _check_security(
 ) -> DiagnosticCheck:
     try:
         resolved_token = resolve_control_token(token, token_file)
-        validate_serve_security(host, resolved_token)
+        validate_serve_security(host, resolved_token, allow_public_bind=True)
     except ValueError as exc:
         return DiagnosticCheck(
             name="security",
@@ -331,24 +332,30 @@ def _check_bind_host(
     config_path: str | Path,
     token_file: str | Path | None,
 ) -> DiagnosticCheck:
-    if host.strip() == "0.0.0.0":
+    if is_wildcard_bind(host):
         recommended_host = network.recommended_bind_host
         return DiagnosticCheck(
             name="bind_host",
             status=CHECK_WARNING,
             summary=(
-                "Server would bind to all interfaces. Prefer a specific private "
-                f"address such as {recommended_host} when possible."
+                "High-risk wildcard bind: server would listen on every network "
+                "interface. Prefer a specific private address such as "
+                f"{recommended_host}."
             ),
             details={
                 "host": host,
                 "port": port,
+                "severity": "high",
+                "wildcard_bind": True,
+                "requires_allow_public_bind": True,
                 "recommended_bind_host": recommended_host,
                 "recommended_url": f"http://{recommended_host}:{port}/",
             },
             recommendations=(
                 "Prefer this serve command when the address is reachable from your phone: "
                 f"{_serve_command(config_path, recommended_host, port, token_file)}",
+                "Use --host 0.0.0.0 only as a fallback and only with "
+                "--allow-public-bind, a control token, and a private network.",
             ),
         )
 

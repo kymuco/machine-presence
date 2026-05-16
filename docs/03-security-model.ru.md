@@ -18,10 +18,12 @@ machine_presence serve --config examples/machine_presence.toml
 127.0.0.1:8765
 ```
 
-Для доступа с телефона пользователь явно выбирает:
+Для доступа с телефона пользователь явно выбирает конкретный приватный адрес,
+например Tailscale/LAN IP:
 
 ```powershell
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+machine_presence network-info --config examples/machine_presence.toml --port 8765
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token dev-token
 ```
 
 `dev-token` РїРѕРґС…РѕРґРёС‚ С‚РѕР»СЊРєРѕ РґР»СЏ Р±С‹СЃС‚СЂРѕРіРѕ С‚РµСЃС‚Р°. Р”Р»СЏ СЂРµР°Р»СЊРЅРѕРіРѕ РґРѕСЃС‚СѓРїР°
@@ -29,10 +31,17 @@ machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --
 
 ```bash
 machine_presence token generate --output .machine_presence/control-token.txt
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 Если host не `127.0.0.1`, token обязателен. Без token сервер не стартует.
+Если host равен `0.0.0.0`, дополнительно нужен `--allow-public-bind`, потому
+что это wildcard bind на все сетевые интерфейсы. Используйте его только как
+fallback в приватной сети:
+
+```bash
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
+```
 
 ## Token auth
 
@@ -52,7 +61,7 @@ machine_presence serve --config examples/machine_presence.toml --token dev-token
 
 ```powershell
 $env:MACHINE_PRESENCE_CONTROL_TOKEN = "dev-token"
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765
+machine_presence serve --config examples/machine_presence.toml --host 192.0.2.10 --port 8765
 ```
 
 Для постоянного запуска предпочтительнее `--token-file`, чтобы token не
@@ -148,15 +157,19 @@ GET /api/security/status
 - `auth_enabled`;
 - `bind_host`;
 - `public_bind`;
+- `wildcard_bind`;
 - `token_required`;
 - `session_tokens_enabled`;
 - `session_ttl_seconds`;
 - `audit_enabled`.
 
-Mobile web UI показывает security status и warning banner, если server запущен вне `127.0.0.1`, например на `0.0.0.0`. CLI также печатает warning при таком запуске:
+Mobile web UI показывает security status и warning banner, если server запущен
+вне `127.0.0.1`. Для `0.0.0.0` banner становится более заметным high-risk
+предупреждением. CLI также блокирует `0.0.0.0` без `--allow-public-bind` и
+печатает усиленный warning при таком запуске:
 
 ```powershell
-machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token
+machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765 --token dev-token --allow-public-bind
 ```
 
 Failed auth attempts ограничиваются in-memory rate limit. Ответы на auth failures намеренно общие и не раскрывают, отсутствует token или он неверный.

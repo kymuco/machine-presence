@@ -221,6 +221,13 @@ h3 {
   font-weight: 700;
 }
 
+.security-banner.critical {
+  border-color: #f0b8b4;
+  background: var(--danger-bg);
+  color: var(--danger);
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
 .hidden {
   display: none;
 }

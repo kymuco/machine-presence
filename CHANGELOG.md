@@ -8,6 +8,9 @@ All notable changes to Machine Presence SDK are tracked here.
 
 - Safe control-token rotation with backup via `machine_presence token rotate`.
 - Short-lived UI session token issuing via `POST /api/auth/session`.
+- Stricter wildcard bind handling: `serve --host 0.0.0.0` requires
+  `--allow-public-bind`, doctor marks it high-risk, and UI shows a stronger
+  security banner.
 
 ## 0.1.0 - MVP
 

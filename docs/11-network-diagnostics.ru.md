@@ -4,7 +4,7 @@ PR22 добавляет две команды для отладки доступ
 
 ```bash
 machine_presence network-info
-machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765
 ```
 
 Цель этих команд — не настраивать сеть автоматически, а честно показать, что SDK
@@ -46,7 +46,8 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 
 - config загружается;
 - open/non-local bind защищён control token;
-- `0.0.0.0` помечается предупреждением;
+- `0.0.0.0` помечается high-risk предупреждением и требует
+  `--allow-public-bind` при реальном `serve`;
 - порт выглядит доступным для bind;
 - audit directory writable;
 - heartbeat свежий, старый или отсутствует;

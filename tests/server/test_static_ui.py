@@ -35,6 +35,8 @@ def test_static_assets_are_served() -> None:
     assert "window.confirm" in script.text
     assert "/api/auth/session" in script.text
     assert "/api/security/status" in script.text
+    assert "High-risk open bind" in script.text
+    assert "wildcard_bind" in script.text
     assert "/api/agent/heartbeat" in script.text
     assert "/api/actions/pending" in script.text
     assert "/tailscale-status" in script.text
@@ -54,6 +56,7 @@ def test_static_assets_are_served() -> None:
     assert "@media (max-width: 560px)" in styles.text
     assert "session-profile" in styles.text
     assert "security-banner" in styles.text
+    assert "security-banner.critical" in styles.text
     assert "pending-item" in styles.text
     assert "panel-url-row" in styles.text
 

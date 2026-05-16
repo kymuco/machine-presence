@@ -40,6 +40,7 @@ from machine_presence.runtime import (
 from machine_presence.server import create_app
 from machine_presence.server.auth import (
     is_public_bind,
+    is_wildcard_bind,
     resolve_control_token,
     validate_serve_security,
 )
@@ -477,6 +478,14 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=DEFAULT_HEARTBEAT_INTERVAL_SECONDS,
         help="Seconds between heartbeat updates.",
+    )
+    serve_parser.add_argument(
+        "--allow-public-bind",
+        action="store_true",
+        help=(
+            "Allow --host 0.0.0.0/:: after acknowledging that every network "
+            "interface will listen."
+        ),
     )
     return parser
 
@@ -931,7 +940,11 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
         _print_error(exc)
         return 2
     try:
-        validate_serve_security(args.host, token)
+        validate_serve_security(
+            args.host,
+            token,
+            allow_public_bind=args.allow_public_bind,
+        )
         service = MachinePresenceService.from_config(
             config_path,
             audit_log_path=args.audit_log,
@@ -950,10 +963,19 @@ def _serve(args: argparse.Namespace, config_path: str) -> int:
 
     import uvicorn
 
-    if is_public_bind(args.host):
+    if is_wildcard_bind(args.host):
+        print(
+            f"HIGH-RISK SECURITY WARNING: --host {args.host} binds Machine Presence "
+            "SDK to every network interface. Prefer a specific Tailscale/LAN IP from "
+            "`machine_presence network-info`. Keep the control token private and "
+            "do not expose this port directly to the internet.",
+            file=sys.stderr,
+        )
+    elif is_public_bind(args.host):
         print(
             "Security warning: Machine Presence SDK is binding outside 127.0.0.1. "
-            "A control token is enabled; do not expose this port directly to the internet.",
+            "Use a private interface such as Tailscale/LAN and do not expose this "
+            "port directly to the internet.",
             file=sys.stderr,
         )
 

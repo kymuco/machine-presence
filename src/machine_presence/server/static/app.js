@@ -222,7 +222,12 @@
   function renderSecurityStatus(status) {
     authEnabled = Boolean(status.auth_enabled);
     const authText = status.auth_enabled ? "token auth enabled" : "token auth disabled";
-    const bindText = `${status.bind_host}${status.public_bind ? " public bind" : " local bind"}`;
+    const bindLabel = status.wildcard_bind
+      ? "wildcard bind"
+      : status.public_bind
+        ? "public bind"
+        : "local bind";
+    const bindText = `${status.bind_host} ${bindLabel}`;
     const auditText = status.audit_enabled ? "audit enabled" : "audit disabled";
 
     elements.securitySummary.textContent = `${bindText} - ${authText} - ${auditText}`;
@@ -235,15 +240,22 @@
         `bind=${status.bind_host}`,
         `auth=${status.auth_enabled ? "enabled" : "disabled"}`,
         `token_required=${status.token_required ? "yes" : "no"}`,
+        `wildcard=${status.wildcard_bind ? "yes" : "no"}`,
         sessionText,
         `audit=${status.audit_enabled ? "enabled" : "disabled"}`,
       ],
       "security-chip"
     );
 
-    if (status.public_bind || status.bind_host === "0.0.0.0") {
+    elements.securityBanner.classList.remove("critical");
+    if (status.wildcard_bind || status.bind_host === "0.0.0.0") {
       elements.securityBanner.textContent =
-        "Security warning: server is reachable beyond 127.0.0.1. Use a control token and a private network such as Tailscale; do not expose this port directly to the internet.";
+        "High-risk open bind: server is listening on every network interface. Prefer a specific Tailscale/LAN IP, keep the control token private, and never expose this port directly to the internet.";
+      elements.securityBanner.classList.add("critical");
+      elements.securityBanner.classList.remove("hidden");
+    } else if (status.public_bind) {
+      elements.securityBanner.textContent =
+        "Security warning: server is reachable beyond 127.0.0.1. Use only a private network such as Tailscale/LAN and do not expose this port directly to the internet.";
       elements.securityBanner.classList.remove("hidden");
     } else {
       elements.securityBanner.textContent = "";

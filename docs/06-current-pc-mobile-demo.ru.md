@@ -87,10 +87,11 @@ machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.1
 ```
 
 Если конкретный приватный адрес неизвестен, можно использовать fallback
-`0.0.0.0`, но только с token и только в приватной сети:
+`0.0.0.0`, но только с token, только в приватной сети и только с явным
+`--allow-public-bind`:
 
 ```bash
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
 ```
 
 Не пробрасывайте этот порт напрямую в интернет.

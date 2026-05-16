@@ -4,12 +4,12 @@
 
 ```bash
 machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
-machine_presence doctor --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt
+machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
 Если `network-info` показывает Tailscale IP, лучше запускать server на этом
 конкретном адресе, а не на `0.0.0.0`. `0.0.0.0` остается fallback-вариантом,
-когда конкретный приватный интерфейс неизвестен.
+когда конкретный приватный интерфейс неизвестен, и требует `--allow-public-bind`.
 
 Machine Presence SDK не привязан к одному сетевому транспорту. Web UI и HTTP API
 работают через любой путь, по которому телефон может открыть адрес ПК:
@@ -30,7 +30,8 @@ desktop relay.
 На ПК запустите:
 
 ```bash
-machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token dev-token
+machine_presence network-info --config examples/current_pc_mobile.toml --port 8765
+machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token dev-token
 ```
 
 С телефона откройте:
@@ -52,6 +53,16 @@ http://<PC_PRIVATE_IP_OR_NAME>:8765
 ```text
 dev-token
 ```
+
+Если конкретный приватный IP временно неизвестен, `0.0.0.0` можно использовать
+только как fallback:
+
+```bash
+machine_presence serve --config examples/current_pc_mobile.toml --host 0.0.0.0 --port 8765 --token-file .machine_presence/control-token.txt --allow-public-bind
+```
+
+`--allow-public-bind` нужен намеренно: `0.0.0.0` заставляет server слушать все
+интерфейсы, а не только Tailscale/LAN.
 
 ## Tailscale GUI не логинится
 
