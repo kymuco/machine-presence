@@ -195,6 +195,43 @@ def test_cli_token_generate_rejects_existing_file(tmp_path, capsys) -> None:
     assert token_path.read_text(encoding="utf-8") == "existing-token\n"
 
 
+def test_cli_token_rotate_writes_backup_without_printing_secret(tmp_path, capsys) -> None:
+    token_path = tmp_path / "control-token.txt"
+    token_path.write_text("old-token\n", encoding="utf-8")
+
+    exit_code = cli.main(["token", "rotate", "--token-file", str(token_path)])
+    captured = capsys.readouterr()
+    backup_path = Path(f"{token_path}.bak")
+    new_token = token_path.read_text(encoding="utf-8").strip()
+
+    assert exit_code == 0
+    assert backup_path.read_text(encoding="utf-8") == "old-token\n"
+    assert new_token != "old-token"
+    assert len(new_token) >= 32
+    assert "Control token rotated at" in captured.out
+    assert "Previous token backup written to" in captured.out
+    assert "Restart any running machine_presence serve process" in captured.out
+    assert "old-token" not in captured.out
+    assert new_token not in captured.out
+    assert captured.err == ""
+
+
+def test_cli_token_rotate_rejects_existing_backup_without_force(tmp_path, capsys) -> None:
+    token_path = tmp_path / "control-token.txt"
+    backup_path = Path(f"{token_path}.bak")
+    token_path.write_text("old-token\n", encoding="utf-8")
+    backup_path.write_text("existing-backup\n", encoding="utf-8")
+
+    exit_code = cli.main(["token", "rotate", "--token-file", str(token_path)])
+    captured = capsys.readouterr()
+
+    assert exit_code == 2
+    assert "backup already exists" in captured.err
+    assert "--force-backup" in captured.err
+    assert token_path.read_text(encoding="utf-8") == "old-token\n"
+    assert backup_path.read_text(encoding="utf-8") == "existing-backup\n"
+
+
 def test_cli_agent_status_reports_heartbeat_status(tmp_path, monkeypatch, capsys) -> None:
     heartbeat_path = tmp_path / "heartbeat.json"
 

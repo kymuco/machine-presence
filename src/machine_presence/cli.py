@@ -47,6 +47,7 @@ from machine_presence.server.tokens import (
     DEFAULT_CONTROL_TOKEN_BYTES,
     DEFAULT_CONTROL_TOKEN_PATH,
     generate_control_token,
+    rotate_control_token_file,
     write_control_token_file,
 )
 from machine_presence.setup_wizard import (
@@ -157,6 +158,33 @@ def build_parser() -> argparse.ArgumentParser:
         "--show",
         action="store_true",
         help="Print the generated token even when --output is used.",
+    )
+    rotate_parser = token_subparsers.add_parser(
+        "rotate",
+        help="Rotate an existing control token file and write a backup.",
+    )
+    rotate_parser.add_argument(
+        "--token-file",
+        default=str(DEFAULT_CONTROL_TOKEN_PATH),
+        help=f"Token file to rotate. Defaults to {DEFAULT_CONTROL_TOKEN_PATH}.",
+    )
+    rotate_parser.add_argument(
+        "--backup-file",
+        help="Backup file for the previous token. Defaults to <token-file>.bak.",
+    )
+    rotate_parser.add_argument(
+        "--bytes",
+        type=int,
+        default=DEFAULT_CONTROL_TOKEN_BYTES,
+        help=(
+            "Random byte length before URL-safe encoding. "
+            f"Defaults to {DEFAULT_CONTROL_TOKEN_BYTES}."
+        ),
+    )
+    rotate_parser.add_argument(
+        "--force-backup",
+        action="store_true",
+        help="Overwrite the backup file if it already exists.",
     )
 
     init_parser = subparsers.add_parser(
@@ -634,6 +662,8 @@ def _show_audit(args: argparse.Namespace, config_path: str) -> int:
 def _token_command(args: argparse.Namespace) -> int:
     if args.token_command == "generate":
         return _generate_token(args)
+    if args.token_command == "rotate":
+        return _rotate_token(args)
     _print_error(ValueError(f"Unknown token command: {args.token_command}"))
     return 2
 
@@ -651,6 +681,25 @@ def _generate_token(args: argparse.Namespace) -> int:
     except ValueError as exc:
         _print_error(exc)
         return 2
+    return 0
+
+
+def _rotate_token(args: argparse.Namespace) -> int:
+    try:
+        result = rotate_control_token_file(
+            args.token_file,
+            backup_path=args.backup_file,
+            nbytes=args.bytes,
+            overwrite_backup=args.force_backup,
+        )
+    except ValueError as exc:
+        _print_error(exc)
+        return 2
+
+    print(f"Control token rotated at {result.token_file_path}")
+    print(f"Previous token backup written to {result.backup_file_path}")
+    print("Restart any running machine_presence serve process to load the new token.")
+    print("Update open browser tabs and phones with the new token from the token file.")
     return 0
 
 

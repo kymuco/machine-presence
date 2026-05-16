@@ -5,6 +5,7 @@ import pytest
 from machine_presence.server.tokens import (
     generate_control_token,
     read_control_token_file,
+    rotate_control_token_file,
     write_control_token_file,
 )
 
@@ -57,3 +58,80 @@ def test_empty_token_file_is_rejected(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="empty"):
         read_control_token_file(path)
+
+
+def test_rotate_control_token_file_writes_backup(tmp_path) -> None:
+    path = tmp_path / "control-token.txt"
+    write_control_token_file(path, "first-token")
+
+    result = rotate_control_token_file(
+        path,
+        token_factory=lambda nbytes: "second-token",
+    )
+
+    assert result.token_file_path == path
+    assert result.backup_file_path == tmp_path / "control-token.txt.bak"
+    assert read_control_token_file(path) == "second-token"
+    assert read_control_token_file(result.backup_file_path) == "first-token"
+
+
+def test_rotate_control_token_file_requires_existing_token(tmp_path) -> None:
+    path = tmp_path / "missing-token.txt"
+
+    with pytest.raises(ValueError, match="Could not read control token file"):
+        rotate_control_token_file(path, token_factory=lambda nbytes: "second-token")
+
+
+def test_rotate_control_token_file_rejects_existing_backup_by_default(tmp_path) -> None:
+    path = tmp_path / "control-token.txt"
+    backup_path = tmp_path / "control-token.txt.bak"
+    write_control_token_file(path, "first-token")
+    write_control_token_file(backup_path, "older-backup")
+
+    with pytest.raises(ValueError, match="backup already exists"):
+        rotate_control_token_file(path, token_factory=lambda nbytes: "second-token")
+
+    assert read_control_token_file(path) == "first-token"
+    assert read_control_token_file(backup_path) == "older-backup"
+
+
+def test_rotate_control_token_file_can_overwrite_backup_explicitly(tmp_path) -> None:
+    path = tmp_path / "control-token.txt"
+    backup_path = tmp_path / "control-token.txt.bak"
+    write_control_token_file(path, "first-token")
+    write_control_token_file(backup_path, "older-backup")
+
+    rotate_control_token_file(
+        path,
+        token_factory=lambda nbytes: "second-token",
+        overwrite_backup=True,
+    )
+
+    assert read_control_token_file(path) == "second-token"
+    assert read_control_token_file(backup_path) == "first-token"
+
+
+def test_rotate_control_token_file_rejects_same_generated_token(tmp_path) -> None:
+    path = tmp_path / "control-token.txt"
+    write_control_token_file(path, "same-token")
+
+    with pytest.raises(ValueError, match="matches the existing token"):
+        rotate_control_token_file(path, token_factory=lambda nbytes: "same-token")
+
+    assert read_control_token_file(path) == "same-token"
+    assert not (tmp_path / "control-token.txt.bak").exists()
+
+
+def test_rotate_control_token_file_rejects_backup_path_matching_token_file(tmp_path) -> None:
+    path = tmp_path / "control-token.txt"
+    write_control_token_file(path, "first-token")
+
+    with pytest.raises(ValueError, match="must be different"):
+        rotate_control_token_file(
+            path,
+            backup_path=path,
+            token_factory=lambda nbytes: "second-token",
+            overwrite_backup=True,
+        )
+
+    assert read_control_token_file(path) == "first-token"

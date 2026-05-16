@@ -69,6 +69,8 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 - CLI alias `mp` не добавлен;
 - open/non-local bind без token запрещён;
 - raw token не пишется в generated config;
+- control token можно ротировать через `machine_presence token rotate` с backup
+  старого token;
 - web UI не использует `localStorage` для token;
 - dangerous actions идут через pending confirmation;
 - real shutdown/reboot/power actions не включены по умолчанию;
@@ -101,6 +103,6 @@ Changelog должен иметь секцию `0.1.0 - MVP` с честными
 Следующие релизы лучше планировать вокруг реальной пользы:
 
 - QR-code и better phone handoff;
-- token rotation / short-lived UI session token;
+- short-lived UI session token;
 - smarter state evidence model;
 - first polished hardware flow: Wake-on-LAN, smart plug, JetKVM, PiKVM или HTTP relay.

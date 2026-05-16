@@ -43,6 +43,36 @@ machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.1
 `--token` все еще поддерживается для быстрых тестов, но для постоянного запуска
 лучше `--token-file`, чтобы token не попадал в shell history и autostart scripts.
 
+## Ротация token
+
+Если token мог утечь, замените его через отдельную команду ротации:
+
+```bash
+machine_presence token rotate --token-file .machine_presence/control-token.txt
+```
+
+Команда требует уже существующий token file, создает новый token в этом же файле
+и сохраняет предыдущий token в `.machine_presence/control-token.txt.bak`.
+Raw token не печатается в терминал.
+
+После ротации перезапустите `machine_presence serve`: сервер читает token только
+при старте. Уже открытые вкладки web UI и телефонные браузеры нужно обновить
+новым значением из token file. До перезапуска старый server process продолжит
+принимать старый token.
+
+Если backup file уже существует, команда остановится, чтобы не потерять
+предыдущий секрет. Явное перезаписывание backup доступно только через:
+
+```bash
+machine_presence token rotate --token-file .machine_presence/control-token.txt --force-backup
+```
+
+Для нестандартного backup пути используйте:
+
+```bash
+machine_presence token rotate --token-file .machine_presence/control-token.txt --backup-file .machine_presence/control-token.previous.txt
+```
+
 ## Autostart
 
 Autostart helper может включить token file в сгенерированный script/unit:
@@ -63,7 +93,7 @@ script/commands. Реальная установка автозапуска тр
 - Не открывайте порт Machine Presence напрямую в интернет.
 - Используйте LAN, Tailscale, ZeroTier, WireGuard или другой приватный канал.
 - Держите token только на доверенных устройствах.
-- При подозрении на утечку сгенерируйте новый token через `--force` и
+- При подозрении на утечку выполните `machine_presence token rotate` и
   перезапустите server.
 
 Machine Presence server хранит в памяти только hash token, но raw token все

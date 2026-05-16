@@ -124,6 +124,15 @@ machine_presence doctor --config examples/current_pc_mobile.toml --host 192.0.2.
 machine_presence serve --config examples/current_pc_mobile.toml --host 192.0.2.10 --port 8765 --token-file .machine_presence/control-token.txt
 ```
 
+If the token may have leaked, rotate it without printing the new secret:
+
+```bash
+machine_presence token rotate --token-file .machine_presence/control-token.txt
+```
+
+The old token is written to `.machine_presence/control-token.txt.bak`; restart
+`machine_presence serve` and re-enter the new token in open phone/browser tabs.
+
 If a specific overlay network client does not work, Machine Presence can still
 run over another private path such as LAN, Tailscale, ZeroTier, WireGuard,
 Chrome Remote Desktop, RustDesk, or a private tunnel. See
@@ -337,6 +346,7 @@ machine_presence --config examples/wake_on_lan.toml power-on wol_pc
 machine_presence --config examples/http_power.toml power-on http_power_pc
 machine_presence --config examples/network_probes.toml probe tcp_service
 machine_presence token generate --output .machine_presence/control-token.txt
+machine_presence token rotate --token-file .machine_presence/control-token.txt
 machine_presence --config examples/current_pc_mobile.toml machines
 machine_presence --config examples/current_pc_mobile.toml sessions current_pc
 machine_presence network-info --config examples/current_pc_mobile.toml --port 8765

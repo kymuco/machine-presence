@@ -55,8 +55,20 @@ $env:MACHINE_PRESENCE_CONTROL_TOKEN = "dev-token"
 machine_presence serve --config examples/machine_presence.toml --host 0.0.0.0 --port 8765
 ```
 
-Р”Р»СЏ РїРѕСЃС‚РѕСЏРЅРЅРѕРіРѕ Р·Р°РїСѓСЃРєР° РїСЂРµРґРїРѕС‡С‚РёС‚РµР»СЊРЅРµРµ `--token-file`, С‡С‚РѕР±С‹ token РЅРµ
-РїРѕРїР°РґР°Р» РІ history С€РµР»Р»Р° Рё autostart scripts.
+Для постоянного запуска предпочтительнее `--token-file`, чтобы token не
+попадал в history шелла и autostart scripts.
+
+Token можно ротировать локально:
+
+```bash
+machine_presence token rotate --token-file .machine_presence/control-token.txt
+```
+
+Ротация создает backup старого token в `.machine_presence/control-token.txt.bak`
+и не печатает новый token в терминал. После ротации нужно перезапустить
+`machine_presence serve`, потому что running server читает token только при
+старте. CLI-ротация может выполняться без работающего server и не гарантирует
+server-side audit event; сам доступ к control API продолжает попадать в audit log.
 
 `/api/health` остается публичным, чтобы можно было быстро проверить доступность
 сервера. Остальные API endpoints требуют token, если token настроен.
@@ -106,8 +118,8 @@ status вместо тихого игнорирования.
 - Не отправляет данные во внешние сервисы.
 
 Для production-grade удаленного управления позже нужны TLS, user management,
-role-based access, token rotation, network policy и hardening конкретных
-hardware adapters.
+role-based access, short-lived UI sessions, network policy и hardening
+конкретных hardware adapters.
 
 ## Дополнительное усиление mobile UI
 

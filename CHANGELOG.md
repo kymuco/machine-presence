@@ -2,6 +2,12 @@
 
 All notable changes to Machine Presence SDK are tracked here.
 
+## Unreleased
+
+### Added
+
+- Safe control-token rotation with backup via `machine_presence token rotate`.
+
 ## 0.1.0 - MVP
 
 ### Added
