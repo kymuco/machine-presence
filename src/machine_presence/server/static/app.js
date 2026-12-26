@@ -8,6 +8,7 @@
   const machinesById = new Map();
   let presenceObservationId = 0;
   const latestPresenceObservation = new Map();
+  let latestPresenceCycle = 0;
 
   const elements = {
     agentDetails: document.querySelector("#agentDetails"),
@@ -161,6 +162,8 @@
   }
 
   async function loadAll() {
+    const cycle = latestPresenceCycle = ++presenceObservationId;
+    let observing = false;
     clearError();
     try {
       await loadPhoneConnection();
@@ -176,15 +179,19 @@
       }
       await loadAgentHeartbeat({ allowAuthError: true });
       const machines = await apiRequest("/api/machines");
+      if (cycle !== latestPresenceCycle) return;
       renderMachines(machines);
+      observing = true;
       await Promise.all([
-        ...machines.map((machine) => refreshPresence(machine.id)),
+        ...machines.map((machine) => refreshPresence(machine.id, cycle)),
         ...machines.map((machine) => loadSessions(machine.id)),
       ]);
       await loadPendingActions();
       await loadAudit();
-      markRefreshed("All data refreshed");
+      if (cycle === latestPresenceCycle) markRefreshed("All data refreshed");
     } catch (error) {
+      if (cycle !== latestPresenceCycle) return;
+      if (!observing) invalidatePresenceCycle(cycle);
       showError(error.message);
     }
   }
@@ -193,19 +200,26 @@
     if (document.hidden) {
       return;
     }
+    const cycle = latestPresenceCycle = ++presenceObservationId;
+    let observing = false;
     try {
       await loadPhoneConnection();
       await loadSecurityStatus();
       if (authEnabled && !hasActiveSessionToken()) {
+        invalidatePresenceCycle(cycle);
         renderAgentUnavailable("Enter a control token to issue a session token.");
         return;
       }
       await loadAgentHeartbeat({ allowAuthError: true });
-      await Promise.all([...machinesById.keys()].map((machineId) => refreshPresence(machineId)));
+      if (cycle !== latestPresenceCycle) return;
+      observing = true;
+      await Promise.all([...machinesById.keys()].map((machineId) => refreshPresence(machineId, cycle)));
       await loadPendingActions();
       await loadAudit();
-      markRefreshed("Auto-refreshed");
+      if (cycle === latestPresenceCycle) markRefreshed("Auto-refreshed");
     } catch (error) {
+      if (cycle !== latestPresenceCycle) return;
+      if (!observing) invalidatePresenceCycle(cycle);
       if (!silent) {
         showError(error.message);
       }
@@ -421,8 +435,17 @@
     return action;
   }
 
-  async function refreshPresence(machineId) {
-    const observationId = ++presenceObservationId;
+  function invalidatePresenceCycle(cycle) {
+    if (cycle !== latestPresenceCycle) return;
+    for (const machineId of machinesById.keys()) {
+      if ((latestPresenceObservation.get(machineId) || 0) > cycle) continue;
+      latestPresenceObservation.set(machineId, cycle);
+      renderPresenceUnavailable(machineId);
+    }
+  }
+
+  async function refreshPresence(machineId, observationId = ++presenceObservationId) {
+    if ((latestPresenceObservation.get(machineId) || 0) > observationId) return;
     latestPresenceObservation.set(machineId, observationId);
     try {
       const presence = await apiRequest(`/api/machines/${machineId}/presence`);
@@ -433,9 +456,19 @@
       return presence;
     } catch (error) {
       if (latestPresenceObservation.get(machineId) === observationId) {
+        renderPresenceUnavailable(machineId);
         throw error;
       }
     }
+  }
+
+  function renderPresenceUnavailable(machineId) {
+    const card = elements.machines.querySelector(`[data-machine-id="${machineId}"]`);
+    if (!card) return;
+    updateState(machineId, "unknown");
+    card.querySelector('[data-field="presence-summary"]').textContent =
+      "Presence unavailable — current state unverified";
+    renderChips(card.querySelector('[data-field="presence"]'), [], "presence-chip");
   }
 
   function renderPresence(machineId, presence) {
