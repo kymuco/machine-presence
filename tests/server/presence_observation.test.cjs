@@ -41,8 +41,10 @@ test("observations are independent per machine", async () => {
   const a = refresh("a");
   const b = refresh("b");
   pending[1].resolve("offline");
+  await b;
+  assert.deepEqual(rendered, [["b", "offline"]]);
   pending[0].resolve("online");
-  await Promise.all([a, b]);
+  await a;
   assert.deepEqual(rendered, [["b", "offline"], ["a", "online"]]);
 });
 
