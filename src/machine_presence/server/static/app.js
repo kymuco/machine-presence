@@ -6,6 +6,8 @@
   let autoRefreshTimer = null;
   let authEnabled = false;
   const machinesById = new Map();
+  let presenceObservationId = 0;
+  const latestPresenceObservation = new Map();
 
   const elements = {
     agentDetails: document.querySelector("#agentDetails"),
@@ -373,6 +375,7 @@
     elements.machines.replaceChildren();
     elements.machineCount.textContent = String(machines.length);
     machinesById.clear();
+    latestPresenceObservation.clear();
 
     for (const machine of machines) {
       machinesById.set(machine.id, machine);
@@ -419,9 +422,20 @@
   }
 
   async function refreshPresence(machineId) {
-    const presence = await apiRequest(`/api/machines/${machineId}/presence`);
-    renderPresence(machineId, presence);
-    return presence;
+    const observationId = ++presenceObservationId;
+    latestPresenceObservation.set(machineId, observationId);
+    try {
+      const presence = await apiRequest(`/api/machines/${machineId}/presence`);
+      if (latestPresenceObservation.get(machineId) !== observationId) {
+        return;
+      }
+      renderPresence(machineId, presence);
+      return presence;
+    } catch (error) {
+      if (latestPresenceObservation.get(machineId) === observationId) {
+        throw error;
+      }
+    }
   }
 
   function renderPresence(machineId, presence) {
